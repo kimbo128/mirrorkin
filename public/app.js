@@ -1,0 +1,188 @@
+import { tile } from './painter.js';
+
+// ---------- small helpers ----------
+
+/** h('a', {href: '/'}, 'text', child) — builds DOM without innerHTML, so names are always plain text. */
+export function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid);
+  return el;
+}
+
+export const fmt = (n) => Number(n).toLocaleString('en-US');
+export const fmtCoord = (n) => (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('en-US').replace(/,/g, '\u2009');
+export const address = (x, y) => `MK1 · ${fmtCoord(x)} · ${fmtCoord(y)}`;
+export const date = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+export function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => el.classList.remove('on'), 2800);
+}
+
+export async function api(path, opts = {}) {
+  const headers = { 'content-type': 'application/json' };
+  const key = localStorage.getItem('mk-key');
+  if (key) headers['x-explorer-key'] = key;
+  const res = await fetch('/api' + path, {
+    method: opts.method || 'GET',
+    headers,
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong.'), { status: res.status, data });
+  return data;
+}
+
+// ---------- explorer identity: a name and a secret key, no account ----------
+
+export const myName = () => localStorage.getItem('mk-name');
+
+export function setExplorer(name, key) {
+  localStorage.setItem('mk-name', name);
+  localStorage.setItem('mk-key', key);
+  updateYou();
+}
+
+export function forgetExplorer() {
+  localStorage.removeItem('mk-name');
+  localStorage.removeItem('mk-key');
+  updateYou();
+}
+
+function updateYou() {
+  document.getElementById('youLink').textContent = myName() || 'You';
+}
+
+/** Makes sure this browser has an explorer name. Resolves false if the person cancels. */
+export function ensureExplorer() {
+  if (localStorage.getItem('mk-key')) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const input = h('input', { id: 'exName', maxlength: 32, autocomplete: 'nickname', required: true });
+    const err = h('p', { class: 'err', role: 'alert' });
+    const dlg = h('dialog', { 'aria-labelledby': 'exTitle' },
+      h('form', { method: 'dialog', onsubmit: submit },
+        h('h2', { id: 'exTitle' }, 'Choose your explorer name'),
+        h('p', { class: 'mu' }, 'Your finds are credited to this name. No account, no email.'),
+        h('label', { for: 'exName' }, 'Explorer name'),
+        input,
+        err,
+        h('div', { class: 'row' },
+          h('button', { class: 'btn primary', type: 'submit' }, 'Start exploring'),
+          h('button', { class: 'btn ghost', type: 'button', onclick: () => dlg.close() }, 'Cancel')),
+        h('p', { class: 'mu small' }, 'Already have a key from another device? ', h('a', { href: '/you', 'data-nav': true, onclick: () => dlg.close() }, 'Use it here'), '.')));
+    let done = false;
+    async function submit(e) {
+      e.preventDefault();
+      err.textContent = '';
+      try {
+        const r = await api('/explorers', { method: 'POST', body: { name: input.value } });
+        setExplorer(r.name, r.key);
+        done = true;
+        dlg.close();
+        toast(`Welcome, ${r.name}. Your key is on the “${r.name}” page.`);
+      } catch (ex) {
+        err.textContent = ex.message;
+      }
+    }
+    dlg.addEventListener('close', () => { dlg.remove(); resolve(done); });
+    document.body.append(dlg);
+    api('/explorers/suggest').then((r) => { if (!input.value) input.value = r.name; }).catch(() => {});
+    dlg.showModal();
+  });
+}
+
+// ---------- creature pictures ----------
+
+/** The part of a tile around a creature: [x0, y0, size] in tile units. */
+export function cropOf(c) {
+  const s = Math.min(0.5, Math.max(0.14, c.r * 1.8));
+  const x0 = Math.min(1 - 2 * s, Math.max(0, c.cx - s));
+  const y0 = Math.min(1 - 2 * s, Math.max(0, c.cy - s));
+  return [x0, y0, 2 * s];
+}
+
+/** A canvas showing one creature, cropped around its circle. */
+export function creatureCanvas(c, px = 360) {
+  const cv = h('canvas', { width: px, height: px, role: 'img', 'aria-label': `${c.name}, a creature in tile ${c.x}, ${c.y}` });
+  const SRC = 512;
+  tile(c.x, c.y, SRC).then((src) => {
+    const [x0, y0, s] = cropOf(c);
+    const g = cv.getContext('2d');
+    g.drawImage(src, x0 * SRC, y0 * SRC, s * SRC, s * SRC, 0, 0, px, px);
+    const k = px / s;
+    g.lineWidth = Math.max(2, px / 120);
+    g.strokeStyle = 'rgba(255,255,255,.9)';
+    g.setLineDash([px / 40, px / 60]);
+    g.beginPath();
+    g.arc((c.cx - x0) * k, (c.cy - y0) * k, c.r * k, 0, Math.PI * 2);
+    g.stroke();
+  });
+  return cv;
+}
+
+export function creatureCard(c, sub) {
+  return h('a', { class: 'cc', href: `/c/${c.id}`, 'data-nav': true },
+    creatureCanvas(c, 300),
+    h('div', {}, h('b', {}, c.name), h('small', {}, sub ?? `#${c.id} · by ${c.explorer}`)));
+}
+
+// ---------- router ----------
+
+const routes = [
+  [/^\/$/, 'atlas', () => import('./views/atlas.js')],
+  [/^\/t\/(-?\d+)\/(-?\d+)\/?$/, 'atlas', () => import('./views/tile.js')],
+  [/^\/c\/(\d+)\/?$/, 'atlas', () => import('./views/creature.js')],
+  [/^\/battle\/?$/, 'battle', () => import('./views/battle.js')],
+  [/^\/top\/?$/, 'top', () => import('./views/top.js')],
+  [/^\/about\/?$/, 'about', () => import('./views/about.js')],
+  [/^\/you\/?$/, 'you', () => import('./views/you.js')],
+];
+
+let cleanup = null;
+let seq = 0;
+
+async function show() {
+  const path = location.pathname;
+  const view = document.getElementById('view');
+  const my = ++seq;
+  const hit = routes.find(([re]) => re.test(path));
+  if (cleanup) { cleanup(); cleanup = null; }
+  view.replaceChildren();
+  document.querySelectorAll('nav a').forEach((a) => a.toggleAttribute('aria-current', false));
+  if (!hit) {
+    view.append(h('div', { class: 'wrap' }, h('h1', {}, 'Nothing lives here'), h('p', {}, h('a', { href: '/', 'data-nav': true }, 'Back to the atlas'))));
+    return;
+  }
+  const [re, nav, load] = hit;
+  document.querySelector(`nav a[data-route="${nav}"]`)?.setAttribute('aria-current', 'page');
+  const mod = await load();
+  if (my !== seq) return;
+  document.title = 'Mirrorkin – The Noise Bestiary';
+  cleanup = mod.default(view, path.match(re).slice(1)) || null;
+  window.scrollTo(0, 0);
+}
+
+export function go(path) {
+  history.pushState(null, '', path);
+  show();
+}
+
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-nav]');
+  if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  go(a.getAttribute('href'));
+});
+addEventListener('popstate', show);
+
+updateYou();
+show();

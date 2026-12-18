@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mirrorkin – The Noise Bestiary</title>
+<meta name="description" content="An endless world of mirrored noise. Find the creatures hiding in it, name them, and add them to a shared bestiary.">
+<meta name="theme-color" content="#0b0a10">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="/" data-nav>
+    <svg viewBox="0 0 32 32" aria-hidden="true"><use href="/favicon.svg#mark"/></svg>
+    <span><b>Mirrorkin</b><small>The Noise Bestiary</small></span>
+  </a>
+  <nav aria-label="Main">
+    <a href="/" data-nav data-route="atlas">Atlas</a>
+    <a href="/battle" data-nav data-route="battle">Battle</a>
+    <a href="/top" data-nav data-route="top">Top</a>
+    <a href="/about" data-nav data-route="about">About</a>
+    <a href="/you" data-nav data-route="you" id="youLink">You</a>
+  </nav>
+</header>
+<main id="view"></main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<noscript><p class="wrap">Mirrorkin draws its world in your browser and needs JavaScript.</p></noscript>
+</body>
+</html>
