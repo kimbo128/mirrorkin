@@ -5,6 +5,12 @@
   "license": "MIT",
   "private": true,
   "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch --env-file-if-exists=.env server/index.js",
+    "test": "node --test",
+    "db": "docker start mirrorkin-pg || docker run -d --name mirrorkin-pg -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=mirrorkin -p 5433:5432 postgres:17"
+  },
   "engines": {
     "node": ">=24"
   },
