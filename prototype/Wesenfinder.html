@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wesenfinder</title>
+<meta name="claude:search" content="Ein Suchspiel mit zufällig erzeugten, symmetrischen Bildern aus Stein, Nebel, Tinte oder Tiefsee-Licht. Man tippt auf ein Gesicht oder Wesen, das man darin erkennt, benennt es und trägt es ins Entdeckerbuch ein. Zum Schluss lässt sich die Spiegelung aufdecken. Es geht um Pareidolie, ähnlich dem Rorschach-Test.">
+<style>
+:root{--bg:#ecebf3;--tx:#16141f;--mu:#5b586e;--glass:rgba(255,255,255,.6);--gb:rgba(255,255,255,.8);--ac:#ffd23f;--on:#1a1500;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{--bg:#0e0d16;--tx:#f1eff7;--mu:#a6a3b8;--glass:rgba(30,28,44,.55);--gb:rgba(255,255,255,.14)}}
+:root[data-theme="light"]{--bg:#ecebf3;--tx:#16141f;--mu:#5b586e;--glass:rgba(255,255,255,.6);--gb:rgba(255,255,255,.8)}
+:root[data-theme="dark"]{--bg:#0e0d16;--tx:#f1eff7;--mu:#a6a3b8;--glass:rgba(30,28,44,.55);--gb:rgba(255,255,255,.14)}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-tap-highlight-color:transparent}
+#amb{position:fixed;left:-10%;top:-10%;width:120%;height:120%;filter:blur(60px) saturate(1.6);opacity:.5;z-index:-1;pointer-events:none}
+main{max-width:520px;margin:0 auto;padding:8px 14px 120px}
+.top{display:flex;align-items:center;justify-content:space-between;min-height:52px}
+h1{font-size:1.2rem;font-weight:800;letter-spacing:-.03em;margin:0}
+h2{font-size:1.6rem;font-weight:800;letter-spacing:-.03em;line-height:1.1;margin:8px 0 14px}
+p{margin:0 0 10px;max-width:60ch}
+.mu{color:var(--mu);font-size:.9rem}
+button{font:inherit;font-weight:700;color:var(--tx);cursor:pointer;border:0;background:none;-webkit-appearance:none;appearance:none}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--tx);outline-offset:2px}
+.glass,.chip,.seg,.ic,.tabs,.toast,.sheet,.book li{background:var(--glass);border:1px solid var(--gb);-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5)}
+.ic{width:44px;height:44px;border-radius:50%;display:grid;place-items:center}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.stage{position:relative;border-radius:30px;overflow:hidden;background:#000;touch-action:manipulation;box-shadow:0 30px 60px -28px rgba(0,0,0,.55)}
+canvas.big{display:block;width:100%;height:auto;aspect-ratio:1;cursor:crosshair}
+.chip{position:absolute;top:12px;border-radius:999px;font-size:.85rem;font-weight:700;padding:0 14px;min-height:36px;display:flex;align-items:center;color:var(--tx)}
+#num{left:12px}
+#solve{right:12px;min-height:44px}
+#solve[aria-pressed="true"]{background:var(--ac);color:var(--on);border-color:var(--ac)}
+.tip{position:absolute;left:50%;top:66px;transform:translateX(-50%);white-space:nowrap;background:rgba(0,0,0,.55);color:#fff;border-radius:999px;padding:6px 14px;font-size:.88rem;font-weight:600;pointer-events:none;transition:opacity .5s}
+.tip.gone{opacity:0}
+.seg{position:absolute;left:12px;right:12px;bottom:12px;border-radius:999px;display:flex;padding:4px;gap:2px}
+.seg button{flex:1;min-height:44px;border-radius:999px;font-size:.9rem}
+.seg button[aria-pressed="true"]{background:var(--ac);color:var(--on)}
+.pin{position:absolute;width:52px;height:52px;border:3px solid #fff;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 2px #000a,0 0 22px #fff8;pointer-events:none;display:none}
+.pin.drop{animation:drop .4s cubic-bezier(.2,.9,.3,1.3)}
+@keyframes drop{from{transform:translate(-50%,-50%) scale(1.8);opacity:0}}
+.veil,.seam{position:absolute;top:0;bottom:0;pointer-events:none;opacity:0;transition:opacity .45s}
+.veil{left:50%;right:0;background:rgba(0,0,0,.6);color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;font-weight:700}
+.seam{left:50%;width:0;border-left:2px dashed #fff}
+.stage.open .veil,.stage.open .seam{opacity:1}
+.cta{width:100%;min-height:58px;margin-top:12px;border-radius:20px;background:var(--ac);color:var(--on);font-size:1.05rem;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 10px 24px -10px var(--ac);transition:transform .15s}
+.cta:active{transform:scale(.97)}
+details.more{margin-top:14px;color:var(--mu)}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700;color:var(--tx)}
+.book{list-style:none;margin:0 0 16px;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.book li{position:relative;border-radius:22px;overflow:hidden}
+.book canvas{display:block;width:100%;height:auto;aspect-ratio:1;background:#000}
+.book .who{padding:10px 12px 12px;line-height:1.3}
+.book b{display:block;font-size:1.02rem;letter-spacing:-.01em;overflow-wrap:anywhere}
+.book .mu{font-size:.8rem}
+.book button{position:absolute;top:8px;right:8px;min-width:56px;min-height:44px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font-size:.9rem}
+.book button.on{background:var(--ac);color:var(--on)}
+.emptyst{text-align:center;padding:40px 8px}
+.tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));border-radius:999px;padding:5px;display:flex;gap:4px;z-index:5;transition:transform .35s}
+.tabs button{min-height:48px;padding:0 22px;border-radius:999px}
+.tabs button[aria-pressed="true"]{background:var(--tx);color:var(--bg)}
+.tabs i{font-style:normal;margin-left:6px;opacity:.7}
+body.sheeting .tabs{transform:translate(-50%,200%)}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:10;border-radius:28px 28px 0 0;padding:10px 18px calc(18px + env(safe-area-inset-bottom,0px));max-width:520px;margin:0 auto;visibility:hidden;transform:translateY(100%);transition:transform .35s cubic-bezier(.2,.8,.2,1),visibility 0s .35s;background:var(--bg)}
+.sheet.open{visibility:visible;transform:none;transition:transform .35s cubic-bezier(.2,.8,.2,1),visibility 0s}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--mu);opacity:.5;margin:0 auto 14px}
+label{display:block;font-size:.88rem;color:var(--mu);margin:0 0 4px;font-weight:600}
+input{width:100%;font:inherit;min-height:50px;padding:0 14px;border-radius:14px;border:1.5px solid var(--gb);background:var(--glass);color:var(--tx);margin-bottom:12px}
+.two{display:grid;grid-template-columns:1fr 2fr;gap:8px}
+.two button{min-height:52px;border-radius:16px;border:1.5px solid var(--mu)}
+.two .main{background:var(--ac);border-color:var(--ac);color:var(--on)}
+.hint{min-height:1.4em;font-size:.9rem;color:var(--mu);margin:8px 0 0}
+.toast{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translate(-50%,-150%);z-index:20;border-radius:999px;padding:10px 18px;font-weight:700;max-width:90%;transition:transform .4s cubic-bezier(.2,.8,.2,1)}
+.toast.on{transform:translate(-50%,0)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<canvas id="amb" width="32" height="32" aria-hidden="true"></canvas>
+<div class="toast" id="toast" role="status"></div>
+<main>
+<header class="top">
+  <h1>Wesenfinder</h1>
+  <button class="ic" id="share" aria-label="Link teilen"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 002 2h10a2 2 0 002-2v-6"/></svg></button>
+</header>
+
+<section id="vFind">
+  <div class="stage" id="stage">
+    <canvas class="big" id="cv" width="640" height="640" aria-label="Zufallsbild, tippe auf ein Wesen"></canvas>
+    <div class="pin" id="pin"></div>
+    <div class="seam"></div>
+    <div class="veil">Nur die linke Seite ist echt. Die rechte ist ihr Spiegelbild.</div>
+    <span class="chip" id="num"></span>
+    <button class="chip" id="solve" aria-pressed="false">Spiegel</button>
+    <div class="tip" id="tip">Tippe auf ein Gesicht im Bild</div>
+    <div class="seg" id="styles" role="group" aria-label="Bildstil"></div>
+  </div>
+  <button class="cta" id="next"><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>Neues Bild</button>
+  <details class="more">
+    <summary>Was steckt dahinter?</summary>
+    <p>Berechnet wird nur die linke Bildhälfte, die rechte ist ihr Spiegelbild. Unser Gehirn erkennt in symmetrischen Mustern von selbst Gesichter (Pareidolie). Die Wesen entstehen also im Kopf der Betrachtenden. Solche Bilder aus dem Netz sind meist gespiegelte Fotos von Stein, Wasser oder Licht.</p>
+  </details>
+</section>
+
+<section id="vBook" hidden>
+  <h2>Entdeckerbuch</h2>
+  <ul class="book" id="book"></ul>
+  <div id="empty" class="emptyst"><p>Noch nichts gefunden. Das erste Wesen gehört dir.</p><button class="cta" id="goFind">Zum ersten Bild</button></div>
+  <p class="mu">Das Buch wird nur in diesem Browser gespeichert, die Stimmen zählen nur für dich. Für eine gemeinsame Bestenliste bräuchte es einen Server.</p>
+</section>
+</main>
+
+<nav class="tabs" aria-label="Bereiche">
+  <button id="tabFind" aria-pressed="true">Suchen</button>
+  <button id="tabBook" aria-pressed="false">Buch<i id="cnt">0</i></button>
+</nav>
+
+<div class="sheet" id="sheet" role="dialog" aria-label="Wesen eintragen" aria-hidden="true">
+  <div class="grab"></div>
+  <label for="nm">Wie heißt dein Wesen?</label>
+  <input id="nm" maxlength="32" autocomplete="off" placeholder="zum Beispiel Der Wächter">
+  <label for="fi">Dein Name</label>
+  <input id="fi" maxlength="24" autocomplete="off" placeholder="Entdecker:in">
+  <div class="two"><button id="cancel">Abbrechen</button><button class="main" id="add">Eintragen</button></div>
+  <p class="hint" id="hint" role="status"></p>
+</div>
+
+<script>
+(function(){
+var $=function(s){return document.querySelector(s)};
+var seed=0,pin=null,st=0,entries=[];
+var STY=["Mineral","Nebel","Tinte","Tiefsee"];
+try{entries=JSON.parse(localStorage.getItem("wf2-entries")||"[]")}catch(e){entries=[]}
+try{st=parseInt(localStorage.getItem("wf2-style")||"0",10)||0}catch(e){}
+if(st<0||st>3)st=0;
+function save(){try{localStorage.setItem("wf2-entries",JSON.stringify(entries))}catch(e){}}
+
+/* ---------- Shader ---------- */
+var FS=`precision highp float;
+uniform vec2 uR;uniform float uS;uniform float uT;
+float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*f*(f*(f*6.-15.)+10.);
+ return mix(mix(h(i),h(i+vec2(1.,0.)),u.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),u.x),u.y);}
+float fbm(vec2 p){float v=0.,a=.5;mat2 m=mat2(.8,-.6,.6,.8);
+ for(int i=0;i<6;i++){v+=a*n(p);p=m*p*2.03+11.7;a*=.5;}return v;}
+float F(vec2 p){
+ vec2 q=vec2(fbm(p),fbm(p+vec2(5.2,1.3)));
+ vec2 r=vec2(fbm(p+2.6*q+vec2(1.7,9.2)),fbm(p+2.6*q+vec2(8.3,2.8)));
+ return fbm(p+2.6*r);}
+vec3 pal(float t,vec3 a,vec3 b,vec3 c,vec3 d){return a+b*cos(6.28318*(c*t+d));}
+void main(){
+ vec2 uv=gl_FragCoord.xy/uR;
+ float sd=sign(uv.x-.5);
+ vec2 p=vec2(abs(uv.x-.5),uv.y-.5)*2.;
+ vec2 so=vec2(fract(uS*.61803)*30.,fract(uS*.32471)*30.);
+ float hu=fract(uS*.75488);
+ vec3 col;
+ if(uT<.5){
+  vec2 q=p*1.4+so;float e=.01;
+  float f=F(q),fx=F(q+vec2(e,0.)),fy=F(q+vec2(0.,e));
+  vec3 nr=normalize(vec3(-(fx-f)/e*.25*sd,-(fy-f)/e*.25,1.));
+  vec3 L=normalize(vec3(-.4,.6,.7));
+  float df=dot(nr,L);vec3 rf=reflect(-L,nr);float sp=pow(max(rf.z,0.),30.);
+  vec3 base=pal(f*1.3+hu,vec3(.5,.45,.42),vec3(.45,.4,.4),vec3(1.,1.,.9),vec3(0.,.2,.4));
+  float band=.8+.2*sin(f*46.);
+  col=base*band*(.45+.75*df)+sp*.55+pow(1.-f,4.)*vec3(.9,.7,.4)*.25;
+ }else if(uT<1.5){
+  float f=F(p*1.2+so);
+  float core=exp(-abs(uv.x-.5)*9.)*(.4+.6*f);
+  col=pal(f*1.1+hu,vec3(.15,.12,.22),vec3(.55,.45,.6),vec3(1.),vec3(0.,.3,.6))*smoothstep(.2,.75,f);
+  col+=vec3(1.,.8,.5)*core*.55;
+  vec2 g=p*70.;
+  col+=step(.985,h(floor(g)+so))*smoothstep(.35,0.,length(fract(g)-.5))*vec3(.9,.95,1.);
+ }else if(uT<2.5){
+  float f=F(p*1.1+so)+.05*(fbm(p*12.)-.5);
+  col=mix(vec3(.94,.92,.87),vec3(.06,.05,.08),smoothstep(.47,.52,f));
+  col-=.04*h(uv*uR);
+ }else{
+  float f=F(p*1.3+so);float ridge=1.-abs(2.*f-1.);
+  col=mix(vec3(0.,.02,.07),vec3(.02,.3,.42),smoothstep(.2,.8,f));
+  col+=vec3(.15,.95,.9)*pow(ridge,8.)*.9;
+  vec2 g=p*7.;vec2 gi=floor(g),gf=fract(g)-.5;float hh=h(gi+so);
+  vec2 off=vec2(h(gi+3.1),h(gi+7.7))-.5;
+  float bk=smoothstep(.1+.08*hh,.04,length(gf-off*.5))*step(.55,hh);
+  col+=bk*mix(vec3(.9,.6,.2),vec3(.3,.9,1.),hh)*.5;
+ }
+ col*=1.-.7*dot(uv-.5,uv-.5);
+ col+=(h(uv*uR+uS)-.5)*.03;
+ gl_FragColor=vec4(clamp(col,0.,1.),1.);
+}`;
+var gc=document.createElement("canvas"),gl=null,U={};
+try{
+  gl=gc.getContext("webgl",{antialias:false});
+  var vs=gl.createShader(gl.VERTEX_SHADER);
+  gl.shaderSource(vs,"attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}");gl.compileShader(vs);
+  var fs=gl.createShader(gl.FRAGMENT_SHADER);gl.shaderSource(fs,FS);gl.compileShader(fs);
+  var pr=gl.createProgram();gl.attachShader(pr,vs);gl.attachShader(pr,fs);gl.linkProgram(pr);
+  if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw 0;
+  gl.useProgram(pr);
+  var bf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bf);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  var al=gl.getAttribLocation(pr,"a");gl.enableVertexAttribArray(al);gl.vertexAttribPointer(al,2,gl.FLOAT,false,0,0);
+  U.r=gl.getUniformLocation(pr,"uR");U.s=gl.getUniformLocation(pr,"uS");U.t=gl.getUniformLocation(pr,"uT");
+}catch(e){gl=null}
+function paint(cv,sd,size,s){
+  var c=cv.getContext("2d");
+  if(!gl){c.fillStyle="#222";c.fillRect(0,0,size,size);c.fillStyle="#fff";c.font=size/20+"px sans-serif";c.fillText("WebGL fehlt",10,size/2);return}
+  gc.width=gc.height=size;gl.viewport(0,0,size,size);
+  gl.uniform2f(U.r,size,size);gl.uniform1f(U.s,sd);gl.uniform1f(U.t,s||0);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  c.drawImage(gc,0,0,size,size);
+}
+
+/* ---------- Spiel ---------- */
+var calm=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+function esc(t){return String(t).replace(/[&<>"']/g,function(m){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]})}
+function toast(t){var el=$("#toast");el.textContent=t;el.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(function(){el.classList.remove("on")},2600)}
+function sheet(o){$("#sheet").classList.toggle("open",o);$("#sheet").setAttribute("aria-hidden",String(!o));document.body.classList.toggle("sheeting",o)}
+function clearPin(){pin=null;$("#pin").style.display="none";sheet(false)}
+function amb(){try{$("#amb").getContext("2d").drawImage($("#cv"),0,0,32,32)}catch(e){}}
+function show(sd){
+  seed=sd;clearPin();
+  paint($("#cv"),seed,640,st);amb();
+  if(!calm&&$("#cv").animate)$("#cv").animate([{opacity:.35,transform:"scale(1.03)"},{opacity:1,transform:"none"}],{duration:380,easing:"ease-out"});
+  $("#stage").classList.remove("open");
+  $("#solve").setAttribute("aria-pressed","false");
+  $("#num").textContent="Nr. "+seed;
+  try{history.replaceState(null,"","#b"+seed)}catch(e){}
+}
+STY.forEach(function(name,i){
+  var b=document.createElement("button");
+  b.textContent=name;b.dataset.i=i;
+  b.onclick=function(){setStyle(i)};
+  $("#styles").appendChild(b);
+});
+function setStyle(i){
+  st=i;
+  try{localStorage.setItem("wf2-style",i)}catch(e){}
+  Array.prototype.forEach.call($("#styles").children,function(b){b.setAttribute("aria-pressed",String(+b.dataset.i===i))});
+  if(seed)show(seed);
+}
+$("#cv").addEventListener("click",function(e){
+  var rc=this.getBoundingClientRect();
+  pin={x:(e.clientX-rc.left)/rc.width,y:(e.clientY-rc.top)/rc.height};
+  var p=$("#pin");p.style.display="block";
+  p.style.left=pin.x*100+"%";p.style.top=pin.y*100+"%";
+  p.classList.remove("drop");void p.offsetWidth;p.classList.add("drop");
+  $("#tip").classList.add("gone");
+  if(navigator.vibrate)navigator.vibrate(12);
+  $("#hint").textContent="";
+  sheet(true);
+  setTimeout(function(){$("#nm").focus({preventScroll:true})},380);
+});
+setTimeout(function(){$("#tip").classList.add("gone")},7000);
+$("#next").onclick=function(){show(1000+Math.floor(Math.random()*9000))};
+$("#solve").onclick=function(){
+  var s=$("#stage");s.classList.toggle("open");
+  this.setAttribute("aria-pressed",String(s.classList.contains("open")));
+};
+$("#cancel").onclick=clearPin;
+$("#add").onclick=function(){
+  var nm=$("#nm").value.trim(),fi=$("#fi").value.trim()||"Unbekannt";
+  if(!pin)return;
+  if(!nm){$("#hint").textContent="Gib deinem Wesen zuerst einen Namen.";$("#nm").focus();return}
+  entries.push({id:Date.now(),seed:seed,style:st,x:pin.x,y:pin.y,name:nm,by:fi,votes:0,mine:false});
+  save();
+  try{localStorage.setItem("wf2-by",$("#fi").value.trim())}catch(e){}
+  $("#nm").value="";
+  toast("„"+nm+"“ ist im Buch");
+  clearPin();count();
+};
+["#nm","#fi"].forEach(function(s){$(s).addEventListener("keydown",function(e){if(e.key==="Enter")$("#add").click()})});
+function count(){$("#cnt").textContent=entries.length}
+function tab(k){
+  $("#vFind").hidden=k!=="find";$("#vBook").hidden=k!=="book";
+  $("#tabFind").setAttribute("aria-pressed",String(k==="find"));
+  $("#tabBook").setAttribute("aria-pressed",String(k==="book"));
+  window.scrollTo(0,0);
+  if(k==="book")render();
+}
+$("#tabFind").onclick=function(){tab("find")};
+$("#tabBook").onclick=function(){tab("book")};
+$("#goFind").onclick=function(){tab("find")};
+$("#share").onclick=function(){
+  var u=location.href,d={title:"Wesenfinder",text:"Welches Wesen siehst du in Bild Nr. "+seed+"?",url:u};
+  if(navigator.share){navigator.share(d).catch(function(){})}
+  else if(navigator.clipboard){navigator.clipboard.writeText(u).then(function(){toast("Link kopiert")},function(){toast("Kopieren nicht möglich")})}
+  else toast("Teilen wird hier nicht unterstützt");
+};
+function render(){
+  var ul=$("#book");ul.innerHTML="";
+  $("#empty").style.display=entries.length?"none":"block";
+  entries.slice().sort(function(a,b){return b.votes-a.votes||b.id-a.id}).forEach(function(en){
+    var li=document.createElement("li"),cv=document.createElement("canvas");
+    cv.width=cv.height=240;paint(cv,en.seed,240,en.style);
+    var c=cv.getContext("2d");
+    c.lineWidth=5;c.strokeStyle="#fff";c.beginPath();c.arc(en.x*240,en.y*240,30,0,7);c.stroke();
+    var d=document.createElement("div");d.className="who";
+    d.innerHTML="<b>"+esc(en.name)+"</b><span class=\"mu\">von "+esc(en.by)+" · "+STY[en.style||0]+"</span>";
+    var bt=document.createElement("button");
+    bt.textContent="▲ "+en.votes;
+    bt.setAttribute("aria-label","Überzeugend, bisher "+en.votes+" Stimmen");
+    if(en.mine)bt.className="on";
+    bt.onclick=function(){en.mine=!en.mine;en.votes+=en.mine?1:-1;save();render()};
+    li.appendChild(cv);li.appendChild(d);li.appendChild(bt);ul.appendChild(li);
+  });
+}
+var m=/^#b(\d+)$/.exec(location.hash);
+try{$("#fi").value=localStorage.getItem("wf2-by")||""}catch(e){}
+setStyle(st);count();
+show(m?parseInt(m[1],10):1000+Math.floor(Math.random()*9000));
+})();
+</script>
+</body>
+</html>

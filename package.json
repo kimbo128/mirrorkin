@@ -1,0 +1,15 @@
+{
+  "name": "mirrorkin",
+  "version": "0.1.0",
+  "description": "Mirrorkin – The Noise Bestiary. Find creatures hiding in mirrored noise.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "pg": "^8.23.1"
+  }
+}
