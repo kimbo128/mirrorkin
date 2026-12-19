@@ -2,7 +2,7 @@ import { h } from '../app.js';
 import { tileInfo } from '../mk1.js';
 import { tile } from '../painter.js';
 
-const plates = [[10, -5], [-8, -20], [-8, -15], [2, -15]];
+const plates = [[10, -5], [-12, -20], [3, -5], [2, -15]];
 
 function realm([x, y], index) {
   const image = h('span', { class: 'sample', 'aria-hidden': true });

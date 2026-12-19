@@ -54,6 +54,11 @@ export function peek(x, y, size) {
     queue.push(job);
     pump();
   }
+  // Keep the previous detail level visible while zooming or focusing.
+  for (const px of [384, 192, 96]) {
+    const fallback = cache.get(keyOf(x, y, px));
+    if (fallback) return fallback;
+  }
   return null;
 }
 

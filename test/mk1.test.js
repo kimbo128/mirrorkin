@@ -9,10 +9,14 @@ const sha = (d) => createHash('sha256').update(d).digest('hex').slice(0, 16);
 // in the bestiary would point to a different picture. Make a new generator (MK2) instead.
 test('MK1 output is frozen', () => {
   const snapshots = [
-    [0, 0, 64, '8f2ed17a17b37534'],
-    [-40, 11, 96, '8426c6f785a01985'],
-    [123456789, -987654321, 64, 'fa8c0fca8151bae3'],
-    [9007199254740991, -9007199254740991, 64, '401ff7c2121b1763'],
+    [0, 0, 64, 'ea0021dd727f0696'],
+    [-40, 11, 96, 'a605345f0fe8c107'],
+    [123456789, -987654321, 64, '711be95809426fdb'],
+    [9007199254740991, -9007199254740991, 64, 'bb8fc9f8d5a54d56'],
+    [10, -5, 64, 'd237503ba80a78ea'],
+    [-12, -20, 64, '5f7d0699ca1174fb'],
+    [3, -5, 64, '962f80b2bd15ae15'],
+    [2, -15, 64, '9bf38ef72673f865'],
   ];
   for (const [x, y, size, hash] of snapshots) assert.equal(sha(render(x, y, size)), hash, `tile ${x},${y}`);
 });

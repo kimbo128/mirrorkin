@@ -2,166 +2,306 @@ import { h, api, fmt, address, go } from '../app.js';
 import { peek, prune, onReady } from '../painter.js';
 import { tileInfo, validCoord, LIMIT } from '../mk1.js';
 
-const ZOOMS = [20, 32, 48, 72, 104, 150, 210];
-const SIZES = [64, 128, 256];
-const COLORS = ['#59d2da', '#c5aa86', '#f0858b', '#eee5cf'];
+const ZOOMS = [24, 38, 62, 96, 152, 238, 360, 512];
+const COLORS = ['#44dece', '#f0bc70', '#ff7551', '#c7c1ef'];
+const clamp = (n) => Math.max(-LIMIT, Math.min(n, LIMIT));
+const tau = 2 * Math.PI;
 
+// Keep the centre as integer coordinates plus small offsets. Adding half a
+// tile directly to a large address would lose precision near the world limit.
 export default function atlas(view) {
   const qs = new URLSearchParams(location.search);
-  const qx = Number(qs.get('x')), qy = Number(qs.get('y')), qz = Number(qs.get('z'));
-  let cx = validCoord(qx) && qs.has('x') ? qx + 0.5 : 0.5;
-  let cy = validCoord(qy) && qs.has('y') ? qy + 0.5 : 0.5;
-  let z = qs.has('z') && Number.isInteger(qz) && qz >= 0 && qz < ZOOMS.length ? qz : 5;
-  let alive = true;
+  const coord = (key) => validCoord(+qs.get(key)) ? +qs.get(key) : 0;
+  let x = coord('x'), y = coord('y'), dx = 0, dy = 0;
+  let z = qs.has('z') && ZOOMS[coord('z')] ? coord('z') : 5;
+  if (!qs.has('x') && !qs.has('y')) { x = 3; y = -5; }
+  let scale = ZOOMS[z], W = 0, H = 0, alive = true, queued = false;
+  let anchor = [0, 0];
+  let hover = null, nodes = [], explored = new Set(), creatures = new Map();
 
-  const explored = new Set();
-  const creatures = new Map(); // "x,y" -> [creature]
-  const canvas = h('canvas', { tabindex: 0, 'aria-label': 'Map of the Mirrorkin world. Drag to travel, use + and − to zoom, Enter opens the tile in the middle.' });
-  const statsEl = h('div', { class: 'stats glass' });
-  const whereEl = h('span', { class: 'addr' });
-  const goInput = h('input', { placeholder: 'x, y', 'aria-label': 'Go to tile x, y', inputmode: 'text' });
-  goInput.addEventListener('input', () => goInput.setCustomValidity(''));
-  const touch = matchMedia('(pointer: coarse)').matches;
-  const hint = h('div', { class: 'hint glass' }, `Drag to travel. ${touch ? 'Pinch to zoom.' : 'Scroll to zoom.'} Tap a tile to explore.`);
-  if (localStorage.getItem('mk-hint')) hint.hidden = true;
-
-  const legend = h('div', { class: 'legend glass' });
-  view.append(h('section', { class: 'atlas' },
-    canvas,
-    h('div', { class: 'hud top' }, statsEl, hint),
-    h('div', { class: 'hud bottom' },
-      legend,
-      h('div', { class: 'where glass' },
-        whereEl,
-        h('button', { class: 'btn', 'aria-label': 'Zoom out', onclick: () => zoom(-1) }, '−'),
-        h('button', { class: 'btn', 'aria-label': 'Zoom in', onclick: () => zoom(1) }, '+'),
-        h('button', { class: 'btn', onclick: () => jump(0, 0) }, 'Origin'),
-        h('button', { class: 'btn primary', onclick: expedition }, 'Random'),
-        h('form', { onsubmit: goTo }, goInput, h('button', { class: 'btn' }, 'Go'))))));
-
-  api('/stats').then((s) => statsEl.replaceChildren(
-    h('div', {}, h('b', {}, fmt(s.tiles)), h('span', {}, 'tiles explored')),
-    h('div', {}, h('b', {}, fmt(s.creatures)), h('span', {}, 'creatures')),
-    h('div', {}, h('b', {}, fmt(s.explorers)), h('span', {}, 'explorers')),
-    h('div', {}, h('b', {}, fmt(s.battles)), h('span', {}, 'battles')),
-  )).catch(() => statsEl.remove());
-
-  // ---------- drawing ----------
+  const canvas = h('canvas', { tabindex: 0, 'aria-label': 'Atlas. Drag or use arrow keys to travel. Zoom with + and −. Enter opens the central tile.' });
   const g = canvas.getContext('2d');
-  let W = 0, H = 0, dpr = 1, queued = false, hover = null;
+  const title = h('strong');
+  const coords = h('span', { class: 'addr' });
+  const enter = h('a', { class: 'btn primary', 'data-nav': true }, 'Open tile ↗');
+  const stats = h('div', { class: 'counts' });
+  const input = h('input', { placeholder: 'x, y', 'aria-label': 'Tile coordinates', required: true });
+  input.oninput = () => input.setCustomValidity('');
+  const button = (label, onclick, text = label) => h('button', { class: 'btn', onclick, title: label, 'aria-label': label }, text);
+  const search = h('dialog', { 'aria-label': 'Find a tile' },
+    h('h2', {}, 'Find a tile'),
+    h('form', { onsubmit: goTo }, h('label', {}, 'Coordinates', input),
+      h('div', { class: 'row below' }, h('button', { class: 'btn primary' }, 'Go to tile'),
+        h('button', { type: 'button', class: 'btn', onclick: () => search.close() }, 'Cancel'))));
+  const guide = h('dialog', { 'aria-label': 'Atlas guide' },
+    h('h2', {}, 'Reading the atlas'),
+    h('p', {}, 'Drag to travel. Scroll or pinch to zoom. Select a picture to enter its tile and mark a creature.'),
+    h('p', {}, 'Use the arrow keys to travel, + and − to zoom, and Enter to open the central tile.'),
+    h('p', {}, 'Each colour marks a realm. A fine halo marks a visit. Orange rings show creatures.'),
+    stats, button('Close', () => guide.close()));
+  const minus = button('Zoom out', () => zoom(-1), '−');
+  const plus = button('Zoom in', () => zoom(1), '+');
+  const random = button('Random expedition', expedition, 'Random');
+  random.classList.add('dice');
+  view.append(h('section', { class: 'atlas' },
+    canvas, guide, search,
+    h('div', { class: 'chart-head' },
+      h('h1', {}, 'The Atlas'), button('Atlas guide', () => guide.showModal(), '?'),
+      h('div', { class: 'travel' },
+        button('Find coordinates', () => search.showModal(), '⌖'),
+        button('Origin', () => jump(0, 0)), random)),
+    h('div', { class: 'magnify' }, plus, minus),
+    h('div', { class: 'location' }, h('div', {}, title, coords), enter),
+    h('div', { class: 'instructions' }, 'Drag to move · ', matchMedia('(pointer: coarse)').matches ? 'Pinch' : 'Scroll', ' to zoom')));
 
-  function resize() {
-    dpr = Math.min(2, devicePixelRatio || 1);
-    W = canvas.clientWidth; H = canvas.clientHeight;
-    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-    draw();
-  }
-
-  function range() {
-    const ts = ZOOMS[z];
-    return [Math.floor(cx - W / 2 / ts), Math.floor(cx + W / 2 / ts), Math.floor(cy - H / 2 / ts), Math.floor(cy + H / 2 / ts)];
-  }
+  api('/stats').then((s) => stats.append(
+    ...['tiles', 'creatures', 'explorers', 'battles'].map(key => h('span', {}, fmt(s[key]), ' ', key))
+  )).catch(() => stats.remove());
 
   function draw() {
-    if (queued) return;
+    if (queued || !alive) return;
     queued = true;
     requestAnimationFrame(paint);
   }
 
-  function paint() {
-    queued = false;
-    if (!alive) return;
-    cx = Math.max(-LIMIT, Math.min(cx, LIMIT));
-    cy = Math.max(-LIMIT, Math.min(cy, LIMIT));
-    const ts = ZOOMS[z];
-    const px = SIZES.find((s) => s >= ts * dpr) || SIZES[SIZES.length - 1];
-    const [xa, xb, ya, yb] = range();
-    // Stay within the painter's cache even on large displays.
-    const overview = ts < 48 || (xb - xa + 1) * (yb - ya + 1) > 900;
-    const description = overview ? 'Large dots mark explored tiles. Rings mark creatures.' : 'Dim tiles are unexplored. Rings mark creatures.';
-    if (legend.textContent !== description) legend.textContent = description;
-    const gap = overview ? 0 : 4;
+  function resize() {
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    W = canvas.clientWidth; H = canvas.clientHeight;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = '#101110';
-    g.fillRect(0, 0, W, H);
-    for (let y = Math.max(ya, -LIMIT); y <= Math.min(yb, LIMIT); y++) {
-      for (let x = Math.max(xa, -LIMIT); x <= Math.min(xb, LIMIT); x++) {
-        const sx = W / 2 + (x - cx) * ts, sy = H / 2 + (y - cy) * ts, s = ts - gap;
-        const key = x + ',' + y;
-        const visited = explored.has(key);
-        if (overview) {
-          const info = tileInfo(x, y);
-          g.fillStyle = COLORS[info.realm];
-          g.globalAlpha = visited ? 1 : .28 + info.tint * .42;
-          g.beginPath();
-          g.arc(sx + s / 2, sy + s / 2, visited ? 6 : 1 + info.seed % 3, 0, Math.PI * 2);
-          g.fill();
-          g.globalAlpha = 1;
-        } else {
-          const img = peek(x, y, px);
-          if (img) g.drawImage(img, sx, sy, s, s);
-          else { g.fillStyle = '#222320'; g.fillRect(sx, sy, s, s); }
-          if (!visited) { g.fillStyle = 'rgba(16,17,16,.42)'; g.fillRect(sx, sy, s, s); }
-        }
-        const list = creatures.get(key);
-        if (list) {
-          g.strokeStyle = '#ff804b';
-          g.lineWidth = ts >= 72 ? 2 : 1.5;
-          for (const c of list) {
-            g.beginPath();
-            g.arc(sx + c.cx * s, sy + c.cy * s, Math.max(2.5, c.r * s), 0, Math.PI * 2);
-            g.stroke();
-          }
-        }
-        if (hover && hover[0] === x && hover[1] === y) {
-          g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 2; g.strokeRect(sx + 1, sy + 1, s - 2, s - 2);
-        }
-      }
-    }
-    prune((job) => !overview && job.size === px && job.x >= xa && job.x <= xb && job.y >= ya && job.y <= yb);
-    const mx = Math.floor(cx), my = Math.floor(cy);
-    whereEl.textContent = `${address(mx, my)} · ${tileInfo(mx, my).realmName}`;
-    settle();
-  }
-
-  // ---------- data + URL, once the view stops moving ----------
-  let settleTimer = 0, lastPosition = '';
-  function settle() {
-    const position = [Math.floor(cx), Math.floor(cy), z, ...range()].join(',');
-    if (position === lastPosition) return;
-    lastPosition = position;
-    clearTimeout(settleTimer);
-    settleTimer = setTimeout(async () => {
-      history.replaceState(null, '', `/atlas?x=${Math.floor(cx)}&y=${Math.floor(cy)}&z=${z}`);
-      const [xa, xb, ya, yb] = range();
-      if (xb - xa > 100 || yb - ya > 100) return;
-      try {
-        const r = await api(`/area?x0=${xa}&x1=${xb}&y0=${ya}&y1=${yb}`);
-        if (!alive) return;
-        for (const [x, y] of r.tiles) explored.add(x + ',' + y);
-        const seen = new Set();
-        for (const c of r.creatures) {
-          const key = c.x + ',' + c.y;
-          if (!seen.has(key)) { seen.add(key); creatures.set(key, []); }
-          creatures.get(key).push(c);
-        }
-        draw();
-      } catch { /* the map still works without data */ }
-    }, 250);
-  }
-
-  // ---------- moving around ----------
-  function zoom(d, mx = W / 2, my = H / 2) {
-    const nz = Math.max(0, Math.min(ZOOMS.length - 1, z + d));
-    if (nz === z) return;
-    const wx = cx + (mx - W / 2) / ZOOMS[z], wy = cy + (my - H / 2) / ZOOMS[z];
-    z = nz;
-    cx = wx - (mx - W / 2) / ZOOMS[z];
-    cy = wy - (my - H / 2) / ZOOMS[z];
     draw();
   }
 
-  function jump(x, y) { cx = x + 0.5; cy = y + 0.5; draw(); }
+  function circle(cx, cy, r) {
+    g.beginPath();
+    g.arc(cx, cy, r, 0, tau);
+  }
+
+  // A faint fixed star field, behind the navigable constellation.
+  const stars = document.createElement('canvas');
+  stars.width = stars.height = 512;
+  const sky = stars.getContext('2d');
+  for (let i = 0; i < 530; i++) {
+    const v = Math.random();
+    sky.fillStyle = 'rgba(214,210,185,' + (.09 + v * .43) + ')';
+    sky.fillRect(Math.random() * 512, Math.random() * 512, v + .5, v + .5);
+  }
+  const dust = g.createPattern(stars, 'repeat');
+
+  function marker(n) {
+    const r = n.r + 7;
+    g.save();
+    g.translate(n.sx, n.sy);
+    g.strokeStyle = '#fe9b62';
+    g.lineWidth = 1.3;
+    circle(0, 0, r);
+    g.stroke();
+    if (r > 40) {
+      g.strokeStyle = '#ffb88080';
+      g.lineWidth = 1;
+      g.beginPath();
+      for (let i = 0; i < 96; i++) {
+        g.moveTo(0, r + 3);
+        g.lineTo(0, r + (i % 8 ? 5 : 10));
+        g.rotate(tau / 96);
+      }
+      g.stroke();
+      g.fillStyle = '#ff995f';
+      for (let i = 0; i < 4; i++) {
+        g.beginPath();
+        g.moveTo(0, r - 3); g.lineTo(4, r + 5); g.lineTo(0, r + 14); g.lineTo(-4, r + 5);
+        g.fill();
+        g.rotate(tau / 4);
+      }
+    }
+    g.restore();
+  }
+
+  function specimen(n, overview, focus) {
+    const { sx, sy, r, info, key } = n;
+    const color = COLORS[info.realm];
+    const visited = explored.has(key);
+    const img = overview ? null : peek(info.x, info.y, focus ? 384 : scale > 130 ? 192 : 96);
+    const halo = g.createRadialGradient(sx, sy, 0, sx, sy, r * (overview ? 4 : 1.55));
+    halo.addColorStop(0, color + (focus ? '66' : '38'));
+    halo.addColorStop(1, color + '00');
+    g.fillStyle = halo;
+    const extent = r * (overview ? 4 : 1.55);
+    g.fillRect(sx - extent, sy - extent, extent * 2, extent * 2);
+    circle(sx, sy, r);
+    if (img) {
+      g.save();
+      g.clip();
+      g.globalAlpha = focus || visited ? 1 : .86;
+      g.drawImage(img, sx - r, sy - r, 2 * r, 2 * r);
+      g.restore();
+    } else {
+      g.fillStyle = color + (overview ? 'ef' : '22');
+      g.fill();
+    }
+    if (!overview || visited) {
+      g.strokeStyle = color + (visited ? 'de' : '59');
+      g.lineWidth = visited ? 1.6 : 1;
+      circle(sx, sy, r + (visited ? 3 : 0));
+      g.stroke();
+    }
+    if (focus) marker(n);
+    const list = creatures.get(key);
+    if (!list) return;
+    g.lineWidth = 2;
+    g.strokeStyle = '#ff8647';
+    for (const c of list) {
+      circle(sx + (c.cx * 2 - 1) * r, sy + (c.cy * 2 - 1) * r, Math.max(4, c.r * 2 * r));
+      g.stroke();
+    }
+  }
+
+  function nearest(mx, my) {
+    let best = null, distance = Infinity;
+    for (const n of nodes) {
+      const d = Math.hypot(n.sx - mx, n.sy - my);
+      if (d < distance && d <= Math.max(n.r + 12, scale * .42)) {
+        best = n;
+        distance = d;
+      }
+    }
+    return best;
+  }
+
+  function paint() {
+    queued = false;
+    if (!alive || !W || !H) return;
+    const remaining = ZOOMS[z] - scale;
+    if (remaining) {
+      const previous = scale;
+      scale += Math.abs(remaining) < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches ? remaining : remaining * .33;
+      const delta = 1 / previous - 1 / scale;
+      pan(anchor[0] * delta, anchor[1] * delta);
+    }
+    const cols = Math.ceil(W / (2 * scale) + .5), rows = Math.ceil(H / (2 * scale) + .5);
+    const overview = scale < 70 || (2 * cols + 1) * (2 * rows + 1) > 700;
+    g.fillStyle = '#080c10';
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = dust;
+    g.fillRect(0, 0, W, H);
+    nodes = [];
+    let center;
+    g.beginPath();
+    for (let j = -rows; j <= rows; j++) {
+      let previous;
+      for (let i = -cols; i <= cols; i++) {
+        if (!validCoord(x + i) || !validCoord(y + j)) continue;
+        const info = tileInfo(x + i, y + j);
+        const seed = info.seed;
+        const sx = W / 2 + (i - dx + ((seed & 255) - 128) / 1024) * scale;
+        const sy = H / 2 + (j - dy + (((seed >> 8) & 255) - 128) / 1024) * scale;
+        const r = overview ? 1.6 + (seed % 4) * .65 : scale * (.22 + (seed >>> 24) / 2200);
+        const n = { sx, sy, r, info, key: info.x + ',' + info.y };
+        if (!i && !j) center = n;
+        if (previous && previous.info.realm === info.realm) {
+          g.moveTo(previous.sx, previous.sy);
+          g.lineTo(sx, sy);
+        }
+        const above = nodes[nodes.length - (2 * cols + 1)];
+        if (above && above.info.x === info.x && (seed % 3 || previous?.info.realm !== info.realm)) {
+          g.moveTo(above.sx, above.sy);
+          g.lineTo(sx, sy);
+        }
+        previous = n;
+        nodes.push(n);
+      }
+    }
+    g.strokeStyle = '#c8bb9638';
+    g.lineWidth = 1;
+    g.stroke();
+    const pointed = hover && nearest(...hover);
+    const active = pointed || center;
+    if (!overview) active.r = Math.min(scale * .44, Math.min(W, H) * .30);
+    canvas.classList.toggle('point', !!pointed);
+    if (!overview) {
+      const distance = n => Math.abs(n.sx - W / 2) + Math.abs(n.sy - H / 2);
+      nodes.sort((a, b) => distance(a) - distance(b));
+    }
+    const visible = new Set();
+    for (const n of nodes) {
+      if (n.sx + n.r < 0 || n.sx - n.r > W || n.sy + n.r < 0 || n.sy - n.r > H) continue;
+      visible.add(n.key);
+      specimen(n, overview, n === active);
+    }
+    prune(job => !overview && visible.has(job.x + ',' + job.y));
+    if (pointed && pointed !== center) {
+      g.fillStyle = '#fff4dc';
+      g.textAlign = 'center';
+      g.font = '14px Consolas, monospace';
+      g.shadowColor = '#000';
+      g.shadowBlur = 4;
+      g.fillText(address(pointed.info.x, pointed.info.y), pointed.sx, pointed.sy + pointed.r + 36);
+      g.shadowBlur = 0;
+    }
+    if (title.dataset.key !== center.key) {
+      title.dataset.key = center.key;
+      title.textContent = center.info.realmName;
+      coords.textContent = address(center.info.x, center.info.y);
+    }
+    // The button always opens the central tile, even when moving off a preview.
+    enter.href = '/t/' + x + '/' + y;
+    minus.disabled = z === 0;
+    plus.disabled = z === ZOOMS.length - 1;
+    if (scale === ZOOMS[z]) settle(cols, rows);
+  }
+
+  let timer, lastPosition;
+  function settle(cols, rows) {
+    const position = [x, y, z, cols, rows].join(',');
+    if (lastPosition === position) return;
+    lastPosition = position;
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      history.replaceState(null, '', `/atlas?x=${x}&y=${y}&z=${z}`);
+      const found = new Set(), entries = new Map();
+      try {
+        for (let a = -cols; a <= cols; a += 101) {
+          for (let b = -rows; b <= rows; b += 101) {
+            const x0 = clamp(x + a), x1 = clamp(x + Math.min(a + 100, cols));
+            const y0 = clamp(y + b), y1 = clamp(y + Math.min(b + 100, rows));
+            const area = await api(`/area?x0=${x0}&x1=${x1}&y0=${y0}&y1=${y1}`);
+            if (!alive || lastPosition !== position) return;
+            for (const [tx, ty] of area.tiles) found.add(tx + ',' + ty);
+            for (const c of area.creatures) {
+              const key = c.x + ',' + c.y;
+              if (!entries.has(key)) entries.set(key, []);
+              entries.get(key).push(c);
+            }
+          }
+        }
+        explored = found;
+        creatures = entries;
+        draw();
+      } catch { /* Generated imagery remains navigable offline. */ }
+    }, 220);
+  }
+
+  function pan(ax, ay) {
+    dx += ax; dy += ay;
+    const ix = Math.round(dx), iy = Math.round(dy);
+    x = clamp(x + ix); y = clamp(y + iy);
+    dx -= ix; dy -= iy;
+    hover = null;
+    draw();
+  }
+
+  function zoom(step, mx = W / 2, my = H / 2) {
+    z = Math.max(0, Math.min(ZOOMS.length - 1, z + step));
+    anchor = [mx - W / 2, my - H / 2];
+    draw();
+  }
+
+  function jump(tx, ty) {
+    scale = ZOOMS[z];
+    x = tx; y = ty; dx = dy = 0;
+    hover = null;
+    draw();
+  }
 
   function expedition() {
     const far = () => Math.round((Math.random() * 2 - 1) * 10 ** (2 + Math.random() * 10));
@@ -170,90 +310,90 @@ export default function atlas(view) {
 
   function goTo(e) {
     e.preventDefault();
-    const n = goInput.value.replace(/mk1/i, '').replace(/[−–]/g, '-').replace(/[\u2009',]/g, ' ').match(/-?\d+/g);
-    const x = n && Number(n[0]), y = n && Number(n[1]);
-    if (!n || n.length < 2 || !validCoord(x) || !validCoord(y)) { goInput.setCustomValidity('Enter two whole numbers, like 12, -40'); goInput.reportValidity(); return; }
-    goInput.setCustomValidity('');
-    jump(x, y);
+    const values = input.value.trim().replace(/^mk1/i, '').replace(/[−–]/g, '-')
+      .replace(/[\u2009']/g, '').split(/[ ,·]+/).filter(Boolean);
+    if (values.length !== 2 || values.some(v => !/^-?\d+$/.test(v) || !validCoord(+v))) {
+      input.setCustomValidity('Enter two whole numbers, like 12, -40');
+      input.reportValidity();
+      return;
+    }
+    search.close();
+    jump(+values[0], +values[1]);
+    canvas.focus();
   }
-
-  const tileAt = (mx, my) => [Math.floor(cx + (mx - W / 2) / ZOOMS[z]), Math.floor(cy + (my - H / 2) / ZOOMS[z])];
 
   const points = new Map();
+  let drag, pinch;
+  const position = (e) => {
+    const r = canvas.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  };
   function distance() {
     const [a, b] = points.values();
-    return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    return Math.hypot(a[0] - b[0], a[1] - b[1]);
   }
-  let drag = null, pinch = 0;
   canvas.addEventListener('pointerdown', (e) => {
     if (points.size >= 2) return;
-    points.set(e.pointerId, e);
     canvas.setPointerCapture(e.pointerId);
+    const pos = position(e);
+    points.set(e.pointerId, pos);
     if (points.size === 2) {
       pinch = distance();
       drag = null;
-      return;
-    }
-    drag = { x: e.clientX, y: e.clientY, moved: 0 };
+    } else drag = { pos, moved: 0 };
   });
   canvas.addEventListener('pointermove', (e) => {
-    const r = canvas.getBoundingClientRect();
-    if (points.has(e.pointerId)) points.set(e.pointerId, e);
+    const pos = position(e);
+    if (!points.has(e.pointerId)) {
+      if (e.pointerType === 'mouse') { hover = pos; draw(); }
+      return;
+    }
+    points.set(e.pointerId, pos);
     if (points.size === 2) {
       const d = distance();
       if (d > pinch * 1.3 || d < pinch / 1.3) {
         const [a, b] = points.values();
-        zoom(d > pinch ? 1 : -1, (a.clientX + b.clientX) / 2 - r.left, (a.clientY + b.clientY) / 2 - r.top);
+        zoom(d > pinch ? 1 : -1, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
         pinch = d;
       }
-      return;
+    } else if (drag) {
+      const ax = drag.pos[0] - pos[0], ay = drag.pos[1] - pos[1];
+      drag.moved += Math.hypot(ax, ay);
+      drag.pos = pos;
+      if (drag.moved > 5) {
+        canvas.classList.add('drag');
+        pan(ax / scale, ay / scale);
+      }
     }
-    if (!drag) {
-      if (e.pointerType === 'mouse') { hover = tileAt(e.clientX - r.left, e.clientY - r.top); draw(); }
-      return;
-    }
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
-    if (drag.moved > 5) canvas.classList.add('drag');
-    cx -= dx / ZOOMS[z]; cy -= dy / ZOOMS[z];
-    hover = null;
-    draw();
   });
   canvas.addEventListener('pointerup', (e) => {
     if (!points.delete(e.pointerId)) return;
     canvas.classList.remove('drag');
-    if (!drag) return;
-    if (drag.moved <= 5) {
-      const r = canvas.getBoundingClientRect();
-      const [x, y] = tileAt(e.clientX - r.left, e.clientY - r.top);
-      go(`/t/${x}/${y}`);
-    } else if (!hint.hidden) {
-      hint.hidden = true;
-      localStorage.setItem('mk-hint', '1');
+    if (drag && drag.moved <= 5) {
+      const n = nearest(...position(e));
+      if (n) go(`/t/${n.info.x}/${n.info.y}`);
     }
     drag = null;
   });
   canvas.addEventListener('pointercancel', (e) => { points.delete(e.pointerId); drag = null; canvas.classList.remove('drag'); });
-  canvas.addEventListener('pointerleave', () => { if (hover) { hover = null; draw(); } });
+  canvas.addEventListener('pointerleave', () => { hover = null; draw(); });
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
-    const r = canvas.getBoundingClientRect();
-    zoom(e.deltaY < 0 ? 1 : -1, e.clientX - r.left, e.clientY - r.top);
+    zoom(e.deltaY < 0 ? 1 : -1, ...position(e));
   }, { passive: false });
   canvas.addEventListener('keydown', (e) => {
-    const step = 1;
-    if (e.key === 'ArrowLeft') cx -= step; else if (e.key === 'ArrowRight') cx += step;
-    else if (e.key === 'ArrowUp') cy -= step; else if (e.key === 'ArrowDown') cy += step;
-    else if (e.key === '+' || e.key === '=') return zoom(1);
-    else if (e.key === '-') return zoom(-1);
-    else if (e.key === 'Enter') return go(`/t/${Math.floor(cx)}/${Math.floor(cy)}`);
+    if (e.key === 'ArrowLeft') pan(-1, 0);
+    else if (e.key === 'ArrowRight') pan(1, 0);
+    else if (e.key === 'ArrowUp') pan(0, -1);
+    else if (e.key === 'ArrowDown') pan(0, 1);
+    else if (e.key === '+' || e.key === '=') zoom(1);
+    else if (e.key === '-') zoom(-1);
+    else if (e.key === 'Enter') go(enter.getAttribute('href'));
     else return;
     e.preventDefault();
-    draw();
   });
-
   const ro = new ResizeObserver(resize);
   ro.observe(canvas);
   const off = onReady(draw);
-  return () => { alive = false; ro.disconnect(); off(); clearTimeout(settleTimer); };
+  return () => { alive = false; ro.disconnect(); off(); clearTimeout(timer); prune(() => false); };
 }

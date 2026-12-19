@@ -5,8 +5,12 @@ Stand: 20.12.2026. Dieses Dokument enthält alles, was du brauchst, um an Mirror
 **Design-Branch `worktree-design` auf Basis von PR #1** – Abschnitt 8 beschreibt den ursprünglichen Stand vor dem Redesign.
 Die neue Startseite zeigt eine statische, mit Imagegen erstellte Nachtfalter-Illustration (`public/moth.webp`) und vier echte MK1-Kacheln.
 Die Schriften Instrument Serif und DM Sans liegen mit ihren OFL-Lizenzen in `public/fonts/`. Es gibt keine neuen Laufzeitabhängigkeiten.
-Der Atlas unterstützt Zwei-Finger-Zoom und zeigt bei grosser Entfernung Regionen als farbige Punkte.
-Alte Links mit x, y oder z öffnen weiterhin den Atlas. MK1 und die Sicherheitsregeln sind unverändert.
+Der Atlas unter /atlas zeigt die Kacheln als Sternkarte. Er öffnet bei (3, −5), am Übergang aller vier Regionen.
+Origin springt zu (0, 0). Die Hilfe enthält die Statistiken. Koordinatensuche, Zwei-Finger-Zoom und Tastatur sind verfügbar.
+Alte Links mit x, y oder z öffnen weiterhin den Atlas. MK1 hat mit Zustimmung des Inhabers vor dem Launch eine neue Schattierung erhalten.
+Das Feld und die Adressen bleiben gleich. Acht Referenzbilder decken alle vier Regionen ab. Vor dem Railway-Upload
+waren öffentlich null Wesen eingetragen. Die lokalen Testfunde stammen noch aus der früheren Darstellung.
+Das Deployment vom 20.12.2026 wurde direkt aus worktree-design hochgeladen.
 
 ---
 
@@ -68,7 +72,7 @@ public/
                     creatureCanvas() (Ausschnitt um ein Wesen), creatureCard()
   views/
     home.js         "/": Titelseite, Einstieg in Atlas, Zufallskachel und vier Regionen
-    atlas.js        "/atlas": Karte auf <canvas>, Ziehen, Zoom (Rad, +/−, Tasten), Nebel über unerkundeten Kacheln,
+    atlas.js        "/atlas": Sternkarte auf <canvas>, Ziehen, Zoom (Rad, Pinch, +/−, Tasten), Halo für besuchte Kacheln,
                     Ringe für Wesen, Stats-Leiste, "Origin", "Random expedition", Sprung zu "x, y"
     tile.js         "/t/:x/:y": Kachel 640px, Wesen antippen und Kreis ziehen, Name, Eintragen,
                     "Reveal the mirror", Liste der Wesen, Nachbar-Pfeile
@@ -109,7 +113,7 @@ prototype/          alter deutscher Prototyp, nur zur Referenz
 - Es gibt vier Regionen („Realms“). Sie werden über Noise im Kachelraster bestimmt, deshalb bilden Nachbarkacheln Inseln:
   `Abyssal Drift` (Tiefsee, türkis), `Stone Reach` (Stein-Relief), `Ember Nebula` (Nebel mit Sternen), `Ink Marsh` (Tinte auf Papier).
   Jede Region macht etwa 25 % aus. Pro Kachel variieren Tönung, Warp und Massstab.
-- Tempo: etwa 5 ms für 128 px und etwa 80 ms für 512 px (Node, ein Kern).
+- Tempo: abhängig von Auflösung und Gerät. Der Atlas verwendet 96, 192 und 384 px je nach Entfernung und Fokus.
 - **Einfrieren:** `test/mk1.test.js` vergleicht SHA-256-Hashes fester Kacheln.
   - **Vor dem Launch**, solange die Produktiv-DB leer ist, darfst du den Look von MK1 noch ändern,
     zum Beispiel Paletten, Stile oder Realms. Danach müssen die Snapshot-Hashes im Test neu gesetzt werden.
