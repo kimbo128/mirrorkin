@@ -229,6 +229,14 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 
 // ---------- pages ----------
 
+// Explorer keys are origin-specific. Keep browser visits on one hostname.
+app.use((req, res, next) => {
+  if (req.hostname === 'www.mirrorkin.org' && req.originalUrl.startsWith('/')) {
+    return res.redirect(308, 'https://mirrorkin.org' + req.originalUrl);
+  }
+  next();
+});
+
 app.use(express.static(PUBLIC, { index: 'index.html' }));
 app.get(/^\/(t\/-?\d+\/-?\d+|c\/\d+|atlas|battle|top|about|you)\/?$/, (req, res) => res.sendFile('index.html', { root: PUBLIC }));
 app.use((req, res) => res.status(404).sendFile('index.html', { root: PUBLIC }));

@@ -2,7 +2,7 @@
 
 Stand: 20.12.2026. Dieses Dokument enthält alles, was du brauchst, um an Mirrorkin weiterzuarbeiten.
 
-**Design-Branch `worktree-design` auf Basis von PR #1** – Abschnitt 8 beschreibt den ursprünglichen Stand vor dem Redesign.
+**Design-Branch `worktree-design` in PR #2 auf Basis von PR #1** – Abschnitt 8 beschreibt den ursprünglichen Stand vor dem Redesign.
 Die neue Startseite zeigt eine statische, mit Imagegen erstellte Nachtfalter-Illustration (`public/moth.webp`) und vier echte MK1-Kacheln.
 Die Schriften Instrument Serif und DM Sans liegen mit ihren OFL-Lizenzen in `public/fonts/`. Es gibt keine neuen Laufzeitabhängigkeiten.
 Der Atlas unter /atlas zeigt die Kacheln als Sternkarte. Er öffnet bei (3, −5), am Übergang aller vier Regionen.
@@ -51,8 +51,8 @@ Er dient nur als Referenz und wird nicht mehr verwendet.
 | Live (Test) | https://web-production-31b49053.up.railway.app (deployt mit `railway up` aus dem Worktree) |
 | Railway | Projekt `mirrorkin`, Service `web` (Node) und `Postgres`. Variablen `DATABASE_URL`, `IP_SALT` sind gesetzt. Noch **nicht** mit GitHub verbunden. |
 | Produktiv-DB | leer, es gibt noch keine echten Wesen |
-| mirrorkin.org | bei Railway als Custom Domain eingetragen. Die DNS-Einträge bei Hostinger fehlen noch und brauchen das OK des Inhabers (siehe Abschnitt 10). |
-| Lokale DB | Docker-Container `mirrorkin-pg` (Port 5433), **gestoppt**. Neu starten mit `npm run db`. |
+| mirrorkin.org | Hauptdomain und www bei Railway registriert. Hostinger hat ALIAS für @, CNAME für www und beide TXT-Verifizierungen. MX, SPF und DMARC sind unverändert. |
+| Lokale DB | Docker-Container `mirrorkin-pg` (Port 5433), für die Design-Tests gestartet. Bei Bedarf neu starten mit `npm run db`. |
 
 ## 4. Architektur
 
@@ -188,7 +188,7 @@ Spielraum:
 - Commit-Identität im Repo: `Artur Markus <29596490+kimbo128@users.noreply.github.com>`. Sie ist lokal gesetzt.
   Mit der privaten Gmail blockt GitHub Pushes.
 - Commit-Nachrichten enden mit `Co-Authored-By: …` (Attribution aus den Systemhinweisen).
-- Schreibende Aktionen bei Hostinger (DNS) und Käufe immer vorher bestätigen lassen.
+- Der Inhaber hat Deployments auf Railway und die Verknüpfung von mirrorkin.org inklusive www freigegeben. Weitere Hostinger-Änderungen und Käufe vorher bestätigen lassen.
 
 ### Befehle
 
@@ -214,13 +214,6 @@ railway up --service web --ci   # Deploy auf Railway (CLI ist als moonwalk einge
 
 1. PR #1 mergen, wenn der Inhaber zustimmt.
 2. Railway-Service `web` mit dem GitHub-Repo verbinden, damit `main` automatisch deployt wird.
-3. DNS bei Hostinger für `mirrorkin.org`, nur mit OK des Inhabers. Aktuelle Zone: `A @ → 2.57.91.91` (Parkseite),
-   `CNAME www → mirrorkin.org`, dazu Mail-Sperren (`MX 0 .`, SPF `-all`, DMARC reject; diese bleiben).
-   Nötig ist:
-   - `A @` löschen
-   - `ALIAS @ → <Ziel aus "railway domain status">` anlegen
-   - `TXT _railway-verify` mit dem Wert von Railway anlegen
-   - `www.mirrorkin.org` bei Railway anmelden und `CNAME www` auf das neue Ziel setzen, oder `www` in der App auf die Hauptdomain umleiten
-4. Danach: Snapshot im Test bestätigen und MK1 als eingefroren betrachten.
-5. Spätere Ideen, nur auf Wunsch: Families-Seiten, ein „persönliches Wesen“ aus dem Namen (wie Cosmic Signature
+3. Vor dem Ende des Testbetriebs den Stand der öffentlichen Sammlung prüfen. Danach: Snapshot im Test bestätigen und MK1 als eingefroren betrachten.
+4. Spätere Ideen, nur auf Wunsch: Families-Seiten, ein „persönliches Wesen“ aus dem Namen (wie Cosmic Signature
    bei der Orbit-Seite), Drucke, OG-Vorschaubilder für geteilte Links (bräuchten serverseitiges PNG-Rendering).
