@@ -1,173 +1,219 @@
-import { h, api, address, date, toast, ensureExplorer, myName } from '../app.js';
+import { h, api, address, date, toast, ensureExplorer, go, cropOf, creatureCanvas, atlasLink, arrive } from '../app.js';
 import { tile } from '../painter.js';
-import { tileInfo } from '../mk1.js';
+import { tileInfo, validCoord } from '../mk1.js';
 
-const SIZE = 640;
+const SIZE = 768;
+const clamp = (v) => Math.max(0, Math.min(1, v));
 
 export default function tileView(view, [xs, ys]) {
   const x = Number(xs), y = Number(ys);
-  if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) {
-    view.append(h('div', { class: 'wrap' }, h('h1', {}, 'This tile is beyond the edge'), h('p', {}, 'Coordinates go up to ±9,007,199,254,740,991.')));
+  if (!validCoord(x) || !validCoord(y)) {
+    view.append(h('div', { class: 'wrap' }, h('h1', {}, 'Beyond the edge of the atlas')));
     return;
   }
   const info = tileInfo(x, y);
-  document.title = `Tile ${x}, ${y} – Mirrorkin`;
-
-  let creatures = [];
-  let pending = null; // { cx, cy, r } in tile units 0..1
-  let alive = true;
-
-  const img = h('canvas', { width: SIZE, height: SIZE, 'aria-hidden': 'true' });
-  const ink = h('canvas', { class: 'ink', width: SIZE, height: SIZE, role: 'img', 'aria-label': `Tile ${x}, ${y}. Click or tap a creature to mark it.` });
-  const loading = h('div', { class: 'loading' }, 'Drawing the tile…');
-  const labels = h('div', { class: 'labels', 'aria-hidden': true });
-  const stage = h('div', { class: 'stage' }, img, ink, labels, h('div', { class: 'seam' }),
-    h('div', { class: 'veil' }, 'Only the left half is computed. The right half is its mirror image.'), loading);
-  const mirrorBtn = h('button', { class: 'btn', 'aria-pressed': 'false', onclick: () => {
-    const open = stage.classList.toggle('open');
-    mirrorBtn.setAttribute('aria-pressed', String(open));
-  } }, 'Reveal the mirror');
-
-  const nameInput = h('input', { id: 'cName', maxlength: 40, autocomplete: 'off', placeholder: 'e.g. The Lantern Keeper' });
+  document.title = info.realmName + ' – Mirrorkin';
+  let creatures = [], mark = null, drag = null, alive = true, busy = false;
+  const image = h('canvas', { width: SIZE, height: SIZE, 'aria-hidden': true });
+  const ink = h('canvas', { class: 'ink', width: SIZE, height: SIZE, tabindex: 0,
+    'aria-label': 'Mark a demon. Tap or press Enter to start, arrows to move, plus or minus to resize, Escape to cancel.' });
+  const loading = h('div', { class: 'loading' }, 'Looking into the dark…');
+  const stage = h('div', { class: 'stage' }, image, ink,
+    h('div', { class: 'seam' }), h('div', { class: 'veil' }, 'This half is a reflection.'), loading);
+  const mirror = h('button', { class: 'btn ghost', 'aria-pressed': 'false', onclick: () => {
+    mirror.setAttribute('aria-pressed', String(stage.classList.toggle('open')));
+  } }, 'Mirror axis');
+  const preview = h('canvas', { width: 180, height: 180, 'aria-label': 'Portrait preview' });
+  const radius = h('input', { type: 'range', min: 2, max: 50, step: .5, 'aria-label': 'Circle size',
+    oninput: () => { if (mark) { mark.r = +radius.value / 100; paint(); } } });
+  const name = h('input', { id: 'cName', maxlength: 40, autocomplete: 'off', placeholder: 'Name the demon', required: true });
   const err = h('p', { class: 'err', role: 'alert' });
-  const form = h('form', { class: 'card', hidden: true, onsubmit: submit },
-    h('label', { for: 'cName' }, 'What is it called?'),
-    nameInput,
-    err,
-    h('div', { class: 'row' },
-      h('button', { class: 'btn primary', type: 'submit' }, 'Add to the bestiary'),
-      h('button', { class: 'btn ghost', type: 'button', onclick: cancel }, 'Cancel')));
-  const exploredEl = h('p', { class: 'mu' }, ' ');
-  const listEl = h('div');
-
-  const nb = (dx, dy, cls, label, arrow) => h('a', { class: `btn ${cls}`, href: `/t/${x + dx}/${y + dy}`, 'data-nav': true, 'aria-label': label }, arrow);
-
-  view.append(h('div', { class: 'wrap' },
-    h('div', { class: 'crumbs' },
-      h('a', { href: `/atlas?x=${x}&y=${y}&z=4`, 'data-nav': true }, '← Atlas'),
-      h('span', { class: 'addr' }, address(x, y))),
-    h('div', { class: 'tilepage' },
-      h('div', {}, stage, h('div', { class: 'row below' }, mirrorBtn)),
-      h('div', {},
-        h('p', { class: 'kicker' }, 'Field notes'),
-        h('h1', {}, info.realmName),
-        exploredEl,
-        h('p', {}, 'See a face or a creature? ', h('b', {}, 'Tap it'), ' on the picture. Drag to size the circle.'),
-        form,
-        h('h2', {}, 'Creatures here'),
-        listEl,
-        h('h2', {}, 'Neighbours'),
-        h('div', { class: 'pad' },
-          nb(0, -1, 'n', 'North', '↑'), nb(-1, 0, 'w', 'West', '←'), nb(1, 0, 'e', 'East', '→'), nb(0, 1, 's', 'South', '↓'))))));
-
-  // ---------- picture ----------
-  tile(x, y, SIZE).then((c) => {
+  const save = h('button', { class: 'btn primary', type: 'submit' }, 'Bind to bestiary');
+  const editor = h('form', { class: 'editor', hidden: true, onsubmit: submit },
+    h('div', { class: 'adjust' }, preview, h('div', {},
+      h('b', {}, 'Adjust the seal'), radius,
+      h('small', { class: 'mu' }, 'Drag the centre to move. Pull the rim to resize.'))),
+    h('label', { for: 'cName' }, 'Demon name'), name, err,
+    h('div', { class: 'row' }, save, h('button', { class: 'btn ghost', type: 'button', onclick: cancel }, 'Cancel')));
+  const intro = h('div', { class: 'invitation' },
+    h('p', {}, 'Find the face hiding in the mirror. Tap its centre, then draw the seal around it.'),
+    h('button', { class: 'btn primary', onclick: () => { start(.5, .5); ink.focus(); } }, '⊕  Place a seal'));
+  const list = h('div');
+  const explored = h('p', { class: 'mu small below' });
+  const step = (a, b, label, arrow) => validCoord(a) && validCoord(b) &&
+    h('a', { class: 'btn ghost', href: `/t/${a}/${b}`, 'data-nav': true, 'aria-label': label, title: label }, arrow);
+  const tools = h('div', { class: 'tile-tools' }, mirror,
+    h('div', {}, step(x - 1, y, 'West', '←'), step(x, y - 1, 'North', '↑'), step(x, y + 1, 'South', '↓'), step(x + 1, y, 'East', '→')));
+  view.append(h('div', { class: 'wrap hunt' },
+    h('div', { class: 'crumbs' }, atlasLink(x, y), h('span', { class: 'addr' }, address(x, y))),
+    h('div', { class: 'tilepage' }, h('div', {}, stage, tools),
+      h('section', { class: 'notes' }, h('p', { class: 'kicker' }, 'Demon hunt'),
+        h('h1', {}, info.realmName), editor, intro, list, explored))));
+  arrive(stage, image, x, y);
+  tile(x, y, SIZE).then(src => {
     if (!alive) return;
-    img.getContext('2d').drawImage(c, 0, 0);
+    image.getContext('2d').drawImage(src, 0, 0);
     loading.remove();
+    paint();
   });
 
-  function drawInk() {
+  function paint() {
     const g = ink.getContext('2d');
     g.clearRect(0, 0, SIZE, SIZE);
-    for (const c of creatures) {
-      g.setLineDash([9, 6]);
-      g.lineWidth = 2.5;
-      g.strokeStyle = '#ff995c';
-      g.beginPath(); g.arc(c.cx * SIZE, c.cy * SIZE, c.r * SIZE, 0, Math.PI * 2); g.stroke();
+    g.save();
+    g.scale(SIZE, SIZE);
+    const unit = 1 / (ink.clientWidth || SIZE);
+    for (const c of mark ? [mark] : creatures) {
+      g.beginPath();
+      g.arc(c.cx, c.cy, c.r, 0, Math.PI * 2);
+      if (mark) {
+        g.rect(0, 0, 1, 1);
+        g.fillStyle = '#050205a6';
+        g.fill('evenodd');
+        g.beginPath();
+        g.arc(c.cx, c.cy, c.r, 0, Math.PI * 2);
+      }
+      g.lineWidth = 3 * unit;
+      g.strokeStyle = '#090509aa';
+      g.stroke();
+      g.lineWidth = 1.5 * unit;
+      g.strokeStyle = '#fff0d9';
+      g.stroke();
+      g.fillStyle = '#ea3746';
+      for (const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        g.beginPath();
+        g.arc(c.cx + a * c.r, c.cy + b * c.r, (mark ? 5 : 3) * unit, 0, Math.PI * 2);
+        g.fill(); g.stroke();
+      }
     }
-    if (pending) {
-      g.setLineDash([]);
-      g.lineWidth = 3;
-      g.strokeStyle = '#fff';
-      g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 8;
-      g.beginPath(); g.arc(pending.cx * SIZE, pending.cy * SIZE, pending.r * SIZE, 0, Math.PI * 2); g.stroke();
-      g.shadowBlur = 0;
+    if (mark) {
+      // A second broken ring makes the draggable seal visible on pale and dark noise.
+      g.lineWidth = 1.5 * unit;
+      g.strokeStyle = '#ff5960';
+      g.setLineDash([unit * 2, unit * 5]);
+      g.beginPath();
+      g.arc(mark.cx, mark.cy, mark.r + unit * 9, 0, Math.PI * 2);
+      g.stroke();
     }
+    g.restore();
+    if (!mark) return;
+    radius.value = mark.r * 100;
+    const [left, top, side] = cropOf(mark);
+    preview.getContext('2d').drawImage(image, left * SIZE, top * SIZE, side * SIZE, side * SIZE, 0, 0, 180, 180);
   }
 
-  // ---------- marking ----------
-  let down = null;
-  const pos = (e) => {
-    const r = ink.getBoundingClientRect();
-    return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
-  };
-  ink.addEventListener('pointerdown', (e) => {
-    if (!e.isPrimary) return;
-    const [u, v] = pos(e);
-    down = { u, v };
-    pending = { cx: u, cy: v, r: 0.08 };
-    ink.setPointerCapture(e.pointerId);
-    drawInk();
-  });
-  ink.addEventListener('pointermove', (e) => {
-    if (!down) return;
-    const [u, v] = pos(e);
-    const d = Math.hypot(u - down.u, v - down.v);
-    if (d > 0.02) { pending.r = Math.max(0.03, Math.min(0.5, d)); drawInk(); }
-  });
-  ink.addEventListener('pointerup', () => {
-    if (!down) return;
-    down = null;
-    pending.cx = Math.min(1, Math.max(0, pending.cx));
-    pending.cy = Math.min(1, Math.max(0, pending.cy));
-    form.hidden = false;
+  function start(cx, cy) {
+    mark = { cx, cy, r: .13 };
+    editor.hidden = false;
+    intro.hidden = tools.hidden = true;
+    stage.classList.remove('open');
+    mirror.setAttribute('aria-pressed', 'false');
     err.textContent = '';
-    nameInput.focus({ preventScroll: true });
-    form.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-  });
-
-  function cancel() {
-    pending = null;
-    form.hidden = true;
-    drawInk();
+    paint();
   }
+  function cancel() {
+    if (busy) return;
+    mark = drag = null;
+    editor.hidden = true;
+    intro.hidden = tools.hidden = false;
+    name.value = '';
+    paint();
+  }
+  const pos = e => {
+    const r = ink.getBoundingClientRect();
+    return [clamp((e.clientX - r.left) / r.width), clamp((e.clientY - r.top) / r.height)];
+  };
+  const resize = r => { mark.r = Math.min(.5, Math.max(.02, r)); };
+  ink.addEventListener('pointerdown', e => {
+    if (!e.isPrimary || e.button !== 0 || busy) return;
+    const [u, v] = pos(e);
+    ink.focus({ preventScroll: true });
+    ink.setPointerCapture(e.pointerId);
+    if (!mark) {
+      const hit = creatures.find(c => Math.hypot(c.cx - u, c.cy - v) <= c.r);
+      if (hit) { drag = { hit, u, v }; return; }
+      start(u, v);
+      drag = { mode: 'create', u, v };
+    } else {
+      const d = Math.hypot(u - mark.cx, v - mark.cy);
+      const edge = Math.min(mark.r * .4, 18 / ink.clientWidth);
+      if (d > mark.r + edge) { mark.cx = u; mark.cy = v; }
+      drag = { mode: Math.abs(d - mark.r) <= edge ? 'resize' : 'move', u: u - mark.cx, v: v - mark.cy };
+      paint();
+    }
+  });
+  ink.addEventListener('pointermove', e => {
+    if (!drag || !e.isPrimary || busy) return;
+    const [u, v] = pos(e);
+    if (drag.hit) {
+      if (Math.hypot(u - drag.u, v - drag.v) < .025) return;
+      start(drag.u, drag.v);
+      drag.mode = 'create';
+      delete drag.hit;
+    }
+    if (drag.mode === 'move') {
+      mark.cx = clamp(u - drag.u); mark.cy = clamp(v - drag.v);
+    } else {
+      const d = Math.hypot(u - mark.cx, v - mark.cy);
+      if (drag.mode === 'resize' || d > .025) resize(d);
+    }
+    paint();
+  });
+  ink.addEventListener('pointerup', e => {
+    if (!e.isPrimary) return;
+    if (drag?.hit) go('/c/' + drag.hit.id);
+    drag = null;
+  });
+  ink.addEventListener('pointercancel', () => { drag = null; });
+  ink.addEventListener('keydown', e => {
+    if (busy) return;
+    const d = e.shiftKey ? .05 : .01;
+    if (e.key === 'Enter') { if (mark) name.focus(); else start(.5, .5); }
+    else if (!mark) return;
+    else if (e.key === 'Escape') cancel();
+    else if (e.key === 'ArrowLeft') mark.cx = clamp(mark.cx - d);
+    else if (e.key === 'ArrowRight') mark.cx = clamp(mark.cx + d);
+    else if (e.key === 'ArrowUp') mark.cy = clamp(mark.cy - d);
+    else if (e.key === 'ArrowDown') mark.cy = clamp(mark.cy + d);
+    else if (e.key === '+' || e.key === '=') resize(mark.r + d);
+    else if (e.key === '-') resize(mark.r - d);
+    else return;
+    e.preventDefault();
+    paint();
+  });
 
   async function submit(e) {
     e.preventDefault();
+    if (!mark || busy) return;
+    if (!name.value.trim()) { err.textContent = 'Give your demon a name first.'; return; }
+    busy = save.disabled = radius.disabled = name.disabled = true;
     err.textContent = '';
-    if (!pending) return;
-    if (!nameInput.value.trim()) { err.textContent = 'Give your creature a name first.'; nameInput.focus(); return; }
-    if (!(await ensureExplorer())) return;
     try {
-      const r = await api('/creatures', { method: 'POST', body: { x, y, cx: pending.cx, cy: pending.cy, r: pending.r, name: nameInput.value } });
-      toast(`“${nameInput.value.trim()}” is creature #${r.id} of the bestiary.`);
-      nameInput.value = '';
-      cancel();
-      load();
+      if (!(await ensureExplorer()) || !alive) return;
+      const r = await api('/creatures', { method: 'POST', body: { x, y, ...mark, name: name.value } });
+      if (alive) { go('/c/' + r.id); toast('Added to the bestiary'); }
     } catch (ex) {
       err.replaceChildren(ex.message);
-      if (ex.data?.id) err.append(' ', h('a', { href: `/c/${ex.data.id}`, 'data-nav': true }, 'See it'));
+      if (ex.data?.id) err.append(' ', h('a', { href: '/c/' + ex.data.id, 'data-nav': true }, 'View demon'));
+    } finally {
+      busy = save.disabled = radius.disabled = name.disabled = false;
     }
   }
 
-  // ---------- data ----------
   async function load() {
     const r = await api(`/tiles/${x}/${y}`);
     if (!alive) return;
     creatures = r.creatures;
-    labels.replaceChildren(...creatures.map((c) => {
-      const label = h('span', {}, c.name);
-      label.style.left = `${c.cx * 100}%`;
-      label.style.top = `min(calc(${(c.cy + c.r) * 100}% + 4px), 100% - 32px)`;
-      label.style.transform = `translateX(-${c.cx * 100}%)`;
-      return label;
-    }));
-    drawInk();
-    if (r.explored) {
-      exploredEl.textContent = r.explored.first_by
-        ? `First explored by ${r.explored.first_by} on ${date(r.explored.first_at)}.`
-        : `First explored on ${date(r.explored.first_at)}.`;
-    }
-    listEl.replaceChildren(creatures.length
-      ? h('ul', { class: 'found' }, creatures.map((c) => h('li', {},
-          h('a', { href: `/c/${c.id}`, 'data-nav': true }, h('span', {}, c.name), h('small', {}, `#${c.id} · ${c.explorer}`)))))
-      : h('p', { class: 'mu' }, 'None yet. The first one here is yours.'));
+    paint();
+    if (r.explored) explored.textContent = 'First explored ' +
+      (r.explored.first_by ? 'by ' + r.explored.first_by + ' ' : '') + 'on ' + date(r.explored.first_at);
+    list.replaceChildren(h('h2', {}, 'Sightings', h('small', {}, ' / ' + creatures.length)),
+      creatures.length ? h('ul', { class: 'found' }, creatures.map(c => h('li', {},
+        h('a', { href: '/c/' + c.id, 'data-nav': true }, creatureCanvas(c, 120),
+          h('span', {}, c.name, h('small', {}, 'by ' + c.explorer)), '↗'))))
+        : h('p', { class: 'mu' }, 'No demon has been named here.'));
   }
-
-  api(`/tiles/${x}/${y}/visit`, { method: 'POST' }).then((r) => {
-    if (r.first && alive) toast(myName() ? `${myName()}, you are the first to set foot on this tile.` : 'You are the first to set foot on this tile.');
-  }).catch(() => {}).finally(() => alive && load().catch(() => {}));
-
+  api(`/tiles/${x}/${y}/visit`, { method: 'POST' }).catch(() => {}).then(() => alive && load())
+    .catch(() => { if (alive) list.textContent = 'Could not load sightings.'; });
   return () => { alive = false; };
 }

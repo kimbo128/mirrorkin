@@ -1,40 +1,58 @@
-import { h, api, address, date, fmt, toast, creatureCanvas } from '../app.js';
+import { h, api, address, date, fmt, toast, creatureCanvas, atlasLink } from '../app.js';
 import { tileInfo } from '../mk1.js';
+import { tile } from '../painter.js';
 
-export default function creatureView(view, [ids]) {
-  const wrap = h('div', { class: 'wrap' }, h('p', { class: 'mu' }, 'Looking it up…'));
+export default function creatureView(view, [id]) {
+  const wrap = h('div', { class: 'wrap hunt' }, h('p', { class: 'mu' }, 'Opening the archive…'));
   view.append(wrap);
   let alive = true;
-
-  api(`/creatures/${ids}`).then((c) => {
+  api('/creatures/' + id).then(c => {
     if (!alive) return;
-    document.title = `${c.name} – Mirrorkin`;
+    document.title = c.name + ' – Mirrorkin';
     const share = async () => {
-      const url = location.origin + `/c/${c.id}`;
-      if (navigator.share) return navigator.share({ title: c.name, text: `${c.name}, found in the Mirrorkin noise`, url }).catch(() => {});
-      await navigator.clipboard?.writeText(url).then(() => toast('Link copied'), () => toast(url));
+      const url = location.origin + '/c/' + c.id;
+      if (navigator.share) return navigator.share({ title: c.name, url }).catch(() => {});
+      try { await navigator.clipboard.writeText(url); toast('Link copied'); }
+      catch { toast(url); }
     };
+    const source = h('canvas', { width: 768, height: 768, 'aria-label': 'Location in the full tile' });
+    const portrait = creatureCanvas(c, 768);
+    const frame = h('div', { class: 'stage apparition' }, source, portrait);
+    const reveal = h('button', { class: 'btn ghost', 'aria-pressed': 'false', onclick: () => {
+      const open = frame.classList.toggle('reveal');
+      reveal.setAttribute('aria-pressed', String(open));
+      reveal.textContent = open ? 'Show portrait' : 'Reveal the seal';
+    } }, 'Reveal the seal');
+    tile(c.x, c.y, 768).then(img => {
+      const g = source.getContext('2d');
+      g.drawImage(img, 0, 0);
+      g.beginPath();
+      g.arc(768 * c.cx, 768 * c.cy, 768 * c.r, 0, 2 * Math.PI);
+      g.strokeStyle = '#fff7e2'; g.lineWidth = 3; g.stroke();
+      g.rect(0, 0, 768, 768);
+      g.fillStyle = '#040006aa'; g.fill('evenodd');
+    });
+    const tilePath = `/t/${c.x}/${c.y}`;
     wrap.replaceChildren(
-      h('div', { class: 'crumbs' },
-        h('a', { href: `/t/${c.x}/${c.y}`, 'data-nav': true }, '← Its tile'),
-        h('span', { class: 'mu' }, tileInfo(c.x, c.y).realmName)),
-      h('div', { class: 'tilepage' },
-        h('div', { class: 'stage' }, creatureCanvas(c, 640)),
+      h('div', { class: 'crumbs' }, atlasLink(c.x, c.y),
+        h('a', { href: tilePath, 'data-nav': true }, tileInfo(c.x, c.y).realmName),
+        h('span', { class: 'addr' }, address(c.x, c.y))),
+      h('div', { class: 'tilepage dossier' },
+        h('div', {}, frame, h('div', { class: 'tile-tools' }, reveal, h('button', { class: 'btn ghost', onclick: share }, 'Share ↗'))),
         h('div', { class: 'record' },
-          h('p', { class: 'kicker' }, `Specimen No. ${c.id}`),
+          h('p', { class: 'kicker' }, 'Demon  /  No. ' + String(c.id).padStart(4, '0')),
           h('h1', {}, c.name),
-          h('p', { class: 'mu' }, `Found by ${c.explorer} on ${date(c.created_at)}.`),
+          h('p', { class: 'credit' }, 'Bound by ', h('b', {}, c.explorer)),
+          h('p', { class: 'mu' }, date(c.created_at), ' · ', tileInfo(c.x, c.y).realmName),
           h('dl', { class: 'facts' },
-            h('dt', {}, 'Address'), h('dd', { class: 'addr' }, address(c.x, c.y)),
-            h('dt', {}, 'Realm'), h('dd', {}, tileInfo(c.x, c.y).realmName),
-            h('dt', {}, 'Rating'), h('dd', {}, c.battles >= 5 ? `${fmt(Math.round(c.elo))} · rank ${c.rank}` : `${fmt(Math.round(c.elo))} · ranked after 5 battles`),
-            h('dt', {}, 'Battles'), h('dd', {}, `${fmt(c.wins)} won of ${fmt(c.battles)}`)),
+            h('dt', {}, 'Rating'), h('dd', {}, fmt(Math.round(c.elo))),
+            h('dt', {}, 'Battles won'), h('dd', {}, fmt(c.wins) + ' / ' + fmt(c.battles)),
+            h('dt', {}, 'Rank'), h('dd', {}, c.battles >= 5 ? '#' + c.rank : 'Unranked until 5 battles')),
           h('div', { class: 'row' },
-            h('a', { class: 'btn primary', href: `/t/${c.x}/${c.y}`, 'data-nav': true }, 'Visit its tile'),
-            h('button', { class: 'btn', onclick: share }, 'Share')))));
-  }).catch((e) => {
-    if (alive) wrap.replaceChildren(h('h1', {}, e.status === 404 ? 'No such creature' : 'Something went wrong'), h('p', {}, h('a', { href: '/atlas', 'data-nav': true }, 'Back to the atlas')));
+            h('a', { class: 'btn primary', href: tilePath, 'data-nav': true }, 'Return to the hunt'),
+            h('a', { class: 'btn ghost', href: '/battle', 'data-nav': true }, 'Battle')))));
+  }).catch(e => {
+    if (alive) wrap.replaceChildren(h('h1', {}, e.status === 404 ? 'No such creature' : 'Something went wrong'), atlasLink(0, 0));
   });
-
   return () => { alive = false; };
 }

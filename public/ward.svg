@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-200 -200 400 400" fill="none" stroke="#ed3746">
+  <defs>
+    <g id="spike">
+      <path d="M0-198V-125M-6-167L0-184L6-167L0-150Z M-19-164L0-139L19-164"/>
+      <circle cy="-166" r="9"/>
+      <path d="M-49-141L0-176L49-141M-8-181L0-189L8-181"/>
+    </g>
+    <g id="arm">
+      <use href="#spike"/>
+      <use href="#spike" transform="rotate(45)"/>
+      <path d="M57-157L63-152L69-152L65-147L64-141L59-146L53-146L57-151Z" fill="#ed3746"/>
+    </g>
+  </defs>
+  <circle r="176" stroke-dasharray="1 7"/>
+  <circle r="168"/><circle r="163"/><circle r="149"/>
+  <circle r="141" stroke-width="5" stroke-dasharray="1 6.38"/>
+  <circle r="135"/>
+  <path d="M0 152L-89-123L145 47H-145L89-123Z M0-152L89 123L-145-47H145L-89 123Z"/>
+  <use href="#arm"/><use href="#arm" transform="rotate(90)"/>
+  <use href="#arm" transform="rotate(180)"/><use href="#arm" transform="rotate(270)"/>
+  <circle r="78"/><circle r="73"/><circle r="32"/>
+  <path d="M-72 0Q0-74 72 0Q0 74-72 0Z M0-72L13 0L0 72L-13 0Z"/>
+</svg>

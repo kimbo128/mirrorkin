@@ -1,8 +1,8 @@
-import { h, api, fmt, address, go } from '../app.js';
+import { h, api, fmt, address, go, enterTile } from '../app.js';
 import { peek, prune, onReady } from '../painter.js';
 import { tileInfo, validCoord, LIMIT } from '../mk1.js';
 
-const ZOOMS = [24, 38, 62, 96, 152, 238, 360, 512];
+const ZOOMS = [24, 38, 62, 100, 166, 266, 392, 560];
 const COLORS = ['#44dece', '#f0bc70', '#ff7551', '#c7c1ef'];
 const clamp = (n) => Math.max(-LIMIT, Math.min(n, LIMIT));
 const tau = 2 * Math.PI;
@@ -13,21 +13,34 @@ export default function atlas(view) {
   const qs = new URLSearchParams(location.search);
   const coord = (key) => validCoord(+qs.get(key)) ? +qs.get(key) : 0;
   let x = coord('x'), y = coord('y'), dx = 0, dy = 0;
-  let z = qs.has('z') && ZOOMS[coord('z')] ? coord('z') : 5;
+  let z = 5;
   if (!qs.has('x') && !qs.has('y')) { x = 3; y = -5; }
-  let scale = ZOOMS[z], W = 0, H = 0, alive = true, queued = false;
-  let anchor = [0, 0];
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const atZoom = level => {
+    const lo = Math.floor(level);
+    return ZOOMS[lo] + (ZOOMS[Math.ceil(level)] - ZOOMS[lo]) * (level - lo);
+  };
+  const fraction = Number(qs.get('z'));
+  if (qs.has('z') && fraction >= 0 && fraction <= ZOOMS.length - 1) z = fraction;
+  let scale = atZoom(z), W = 0, H = 0, alive = true, queued = false;
+  let anchor = [0, 0], driftX = 0, driftY = 0;
   let hover = null, nodes = [], explored = new Set(), creatures = new Map();
 
   const canvas = h('canvas', { tabindex: 0, 'aria-label': 'Atlas. Drag or use arrow keys to travel. Zoom with + and −. Enter opens the central tile.' });
   const g = canvas.getContext('2d');
   const title = h('strong');
   const coords = h('span', { class: 'addr' });
-  const enter = h('a', { class: 'btn primary', 'data-nav': true }, 'Open tile ↗');
+  const enter = h('a', { class: 'btn primary', 'data-nav': true }, 'Hunt here ↗');
+  const sightings = h('div', { class: 'sightings' });
+  const paths = h('dialog', { 'aria-label': 'Choose a realm' });
   const stats = h('div', { class: 'counts' });
   const input = h('input', { placeholder: 'x, y', 'aria-label': 'Tile coordinates', required: true });
   input.oninput = () => input.setCustomValidity('');
   const button = (label, onclick, text = label) => h('button', { class: 'btn', onclick, title: label, 'aria-label': label }, text);
+  paths.append(h('h2', {}, 'Enter a realm'),
+    ...[[10,-5], [-12,-20], [3,-5], [2,-15]].map(([tx, ty]) =>
+      button(tileInfo(tx, ty).realmName, () => { paths.close(); jump(tx, ty); })),
+    button('Close', () => paths.close()));
   const search = h('dialog', { 'aria-label': 'Find a tile' },
     h('h2', {}, 'Find a tile'),
     h('form', { onsubmit: goTo }, h('label', {}, 'Coordinates', input),
@@ -35,24 +48,30 @@ export default function atlas(view) {
         h('button', { type: 'button', class: 'btn', onclick: () => search.close() }, 'Cancel'))));
   const guide = h('dialog', { 'aria-label': 'Atlas guide' },
     h('h2', {}, 'Reading the atlas'),
-    h('p', {}, 'Drag to travel. Scroll or pinch to zoom. Select a picture to enter its tile and mark a creature.'),
+    h('p', {}, 'Drag to travel. Scroll or pinch to zoom. Select a picture to enter its tile and seal a demon.'),
     h('p', {}, 'Use the arrow keys to travel, + and − to zoom, and Enter to open the central tile.'),
-    h('p', {}, 'Each colour marks a realm. A fine halo marks a visit. Orange rings show creatures.'),
+    h('p', {}, 'Each colour marks a realm. A fine halo marks a visit. Tap a red ring to open a demon directly.'),
     stats, button('Close', () => guide.close()));
   const minus = button('Zoom out', () => zoom(-1), '−');
   const plus = button('Zoom in', () => zoom(1), '+');
   const random = button('Random expedition', expedition, 'Random');
   random.classList.add('dice');
   view.append(h('section', { class: 'atlas' },
-    canvas, guide, search,
+    canvas, guide, search, paths,
     h('div', { class: 'chart-head' },
-      h('h1', {}, 'The Atlas'), button('Atlas guide', () => guide.showModal(), '?'),
+      h('h1', {}, 'Demon Atlas'), button('Atlas guide', () => guide.showModal(), '?'),
       h('div', { class: 'travel' },
-        button('Find coordinates', () => search.showModal(), '⌖'),
+        button('Realms', () => paths.showModal()), button('Find coordinates', () => search.showModal(), '⌖'),
         button('Origin', () => jump(0, 0)), random)),
     h('div', { class: 'magnify' }, plus, minus),
-    h('div', { class: 'location' }, h('div', {}, title, coords), enter),
-    h('div', { class: 'instructions' }, 'Drag to move · ', matchMedia('(pointer: coarse)').matches ? 'Pinch' : 'Scroll', ' to zoom')));
+    h('div', { class: 'location' }, h('div', {}, title, coords, sightings), enter),
+    h('div', { class: 'instructions' }, 'Drag to travel · ', matchMedia('(pointer: coarse)').matches ? 'Pinch' : 'Scroll', ' to zoom')));
+
+  enter.addEventListener('click', e => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    openNode(nodes.find(n => n.info.x === x && n.info.y === y));
+  });
 
   api('/stats').then((s) => stats.append(
     ...['tiles', 'creatures', 'explorers', 'battles'].map(key => h('span', {}, fmt(s[key]), ' ', key))
@@ -78,6 +97,9 @@ export default function atlas(view) {
   }
 
   // A faint fixed star field, behind the navigable constellation.
+  const ward = new Image();
+  ward.onload = draw;
+  ward.src = '/ward.svg';
   const stars = document.createElement('canvas');
   stars.width = stars.height = 512;
   const sky = stars.getContext('2d');
@@ -89,15 +111,24 @@ export default function atlas(view) {
   const dust = g.createPattern(stars, 'repeat');
 
   function marker(n) {
-    const r = n.r + 7;
+    const r = n.r < 10 ? n.r + 7 : n.r * .64;
     g.save();
     g.translate(n.sx, n.sy);
-    g.strokeStyle = '#fe9b62';
-    g.lineWidth = 1.3;
+    if (ward.naturalWidth && r > 40) {
+      g.save();
+      circle(0, 0, r * .92);
+      g.rect(-r * 2, -r * 2, r * 4, r * 4);
+      g.clip('evenodd');
+      g.globalAlpha = .84;
+      g.drawImage(ward, -r * 1.27, -r * 1.27, r * 2.54, r * 2.54);
+      g.restore();
+    }
+    g.strokeStyle = '#ff6565';
+    g.lineWidth = .8;
     circle(0, 0, r);
     g.stroke();
     if (r > 40) {
-      g.strokeStyle = '#ffb88080';
+      g.strokeStyle = '#ffc0a36e';
       g.lineWidth = 1;
       g.beginPath();
       for (let i = 0; i < 96; i++) {
@@ -106,7 +137,7 @@ export default function atlas(view) {
         g.rotate(tau / 96);
       }
       g.stroke();
-      g.fillStyle = '#ff995f';
+      g.fillStyle = '#e73d45';
       for (let i = 0; i < 4; i++) {
         g.beginPath();
         g.moveTo(0, r - 3); g.lineTo(4, r + 5); g.lineTo(0, r + 14); g.lineTo(-4, r + 5);
@@ -117,50 +148,95 @@ export default function atlas(view) {
     g.restore();
   }
 
+  // Feather each worker image once. Overlapping edges share the same dark
+  // background, so the individual square boundaries disappear during travel.
+  const mist = new WeakMap();
+  const brightness = new Map();
+  function feather(img) {
+    if (mist.has(img)) return mist.get(img);
+    const size = img.width, r = size / 2;
+    const layer = h('canvas', { width: size, height: size });
+    const ctx = layer.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    ctx.globalCompositeOperation = 'destination-in';
+    const mask = ctx.createRadialGradient(r, r, 0, r, r, r);
+    mask.addColorStop(0, '#fff');
+    mask.addColorStop(.52, '#fffffff5');
+    mask.addColorStop(.78, '#ffffff80');
+    mask.addColorStop(1, '#ffffff00');
+    ctx.fillStyle = mask;
+    ctx.fillRect(0, 0, size, size);
+    mist.set(img, layer);
+    return layer;
+  }
+
   function specimen(n, overview, focus) {
     const { sx, sy, r, info, key } = n;
     const color = COLORS[info.realm];
     const visited = explored.has(key);
-    const img = overview ? null : peek(info.x, info.y, focus ? 384 : scale > 130 ? 192 : 96);
-    const halo = g.createRadialGradient(sx, sy, 0, sx, sy, r * (overview ? 4 : 1.55));
-    halo.addColorStop(0, color + (focus ? '66' : '38'));
-    halo.addColorStop(1, color + '00');
-    g.fillStyle = halo;
-    const extent = r * (overview ? 4 : 1.55);
-    g.fillRect(sx - extent, sy - extent, extent * 2, extent * 2);
-    circle(sx, sy, r);
+    const px = focus || scale > 300 ? 384 : scale > 130 ? 192 : 96;
+    const img = overview ? null : peek(info.x, info.y, px);
+    n.image = img;
     if (img) {
-      g.save();
-      g.clip();
-      g.globalAlpha = focus || visited ? 1 : .86;
-      g.drawImage(img, sx - r, sy - r, 2 * r, 2 * r);
-      g.restore();
+      g.globalCompositeOperation = 'lighter';
+      const target = focus ? .98 : visited ? .68 : .39;
+      const current = brightness.get(key) ?? target;
+      const alpha = reduced.matches || Math.abs(current - target) < .015 ? target : current + (target - current) * .22;
+      if (alpha !== target) draw();
+      brightness.set(key, alpha);
+      g.globalAlpha = alpha;
+      g.drawImage(feather(img), sx - r, sy - r, 2 * r, 2 * r);
+      g.globalCompositeOperation = 'source-over';
+      g.globalAlpha = 1;
     } else {
-      g.fillStyle = color + (overview ? 'ef' : '22');
+      circle(sx, sy, overview ? r : 3);
+      g.fillStyle = color;
       g.fill();
     }
-    if (!overview || visited) {
-      g.strokeStyle = color + (visited ? 'de' : '59');
-      g.lineWidth = visited ? 1.6 : 1;
-      circle(sx, sy, r + (visited ? 3 : 0));
+    if (visited) {
+      g.strokeStyle = '#ead6bcaa';
+      g.lineWidth = 1;
+      circle(sx, sy, overview ? r + 3 : r * .60);
       g.stroke();
     }
-    if (focus) marker(n);
-    const list = creatures.get(key);
+  }
+
+  function drawRings(n) {
+    const list = creatures.get(n.key);
     if (!list) return;
     g.lineWidth = 2;
-    g.strokeStyle = '#ff8647';
     for (const c of list) {
-      circle(sx + (c.cx * 2 - 1) * r, sy + (c.cy * 2 - 1) * r, Math.max(4, c.r * 2 * r));
-      g.stroke();
+      const r = Math.max(6, c.r * 2 * n.r);
+      circle(n.sx + (c.cx * 2 - 1) * n.r, n.sy + (c.cy * 2 - 1) * n.r, r);
+      g.strokeStyle = '#160509';
+      g.lineWidth = 4; g.stroke();
+      g.strokeStyle = '#ff5661';
+      g.lineWidth = 2; g.stroke();
     }
+  }
+
+  function openNode(n, pos) {
+    if (!n) return;
+    history.replaceState(null, '', `/atlas?x=${x}&y=${y}&z=${z}`);
+    if (pos) {
+      for (const node of nodes) {
+        for (const c of creatures.get(node.key) || []) {
+          const ax = node.sx + (c.cx * 2 - 1) * node.r;
+          const ay = node.sy + (c.cy * 2 - 1) * node.r;
+          if (Math.hypot(pos[0] - ax, pos[1] - ay) < Math.max(15, c.r * 2 * node.r)) {
+            return go('/c/' + c.id);
+          }
+        }
+      }
+    }
+    enterTile(n, canvas);
   }
 
   function nearest(mx, my) {
     let best = null, distance = Infinity;
     for (const n of nodes) {
       const d = Math.hypot(n.sx - mx, n.sy - my);
-      if (d < distance && d <= Math.max(n.r + 12, scale * .42)) {
+      if (d < distance && d <= Math.max(16, scale * .69)) {
         best = n;
         distance = d;
       }
@@ -171,16 +247,25 @@ export default function atlas(view) {
   function paint() {
     queued = false;
     if (!alive || !W || !H) return;
-    const remaining = ZOOMS[z] - scale;
-    if (remaining) {
+    if (driftX || driftY) {
+      const ease = reduced.matches || Math.abs(driftX) + Math.abs(driftY) < .005 ? 1 : .25;
+      pan(driftX * ease, driftY * ease);
+      driftX *= 1 - ease; driftY *= 1 - ease;
+    }
+    const remaining = atZoom(z) - scale;
+    if (Math.abs(remaining) > .01) {
       const previous = scale;
-      scale += Math.abs(remaining) < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches ? remaining : remaining * .33;
+      scale += Math.abs(remaining) < 2 || reduced.matches ? remaining : remaining * .33;
       const delta = 1 / previous - 1 / scale;
       pan(anchor[0] * delta, anchor[1] * delta);
     }
+    else scale = atZoom(z);
     const cols = Math.ceil(W / (2 * scale) + .5), rows = Math.ceil(H / (2 * scale) + .5);
-    const overview = scale < 70 || (2 * cols + 1) * (2 * rows + 1) > 700;
-    g.fillStyle = '#080c10';
+    // Fade between the star chart and the noise without exceeding the tile cache.
+    const threshold = Math.max(44, Math.sqrt(W * H / 540));
+    const detail = Math.min(1, Math.max(0, (scale - threshold) / 40));
+    const overview = !detail || (2 * cols + 1) * (2 * rows + 1) > 800;
+    g.fillStyle = '#050407';
     g.fillRect(0, 0, W, H);
     g.fillStyle = dust;
     g.fillRect(0, 0, W, H);
@@ -195,7 +280,8 @@ export default function atlas(view) {
         const seed = info.seed;
         const sx = W / 2 + (i - dx + ((seed & 255) - 128) / 1024) * scale;
         const sy = H / 2 + (j - dy + (((seed >> 8) & 255) - 128) / 1024) * scale;
-        const r = overview ? 1.6 + (seed % 4) * .65 : scale * (.22 + (seed >>> 24) / 2200);
+        const star = 1.6 + (seed % 4) * .65;
+        const r = overview ? star : star + (scale * .71 - star) * detail;
         const n = { sx, sy, r, info, key: info.x + ',' + info.y };
         if (!i && !j) center = n;
         if (previous && previous.info.realm === info.realm) {
@@ -211,12 +297,12 @@ export default function atlas(view) {
         nodes.push(n);
       }
     }
-    g.strokeStyle = '#c8bb9638';
+    g.strokeStyle = 'rgba(200,187,150,' + (.22 - detail * .18) + ')';
     g.lineWidth = 1;
     g.stroke();
     const pointed = hover && nearest(...hover);
     const active = pointed || center;
-    if (!overview) active.r = Math.min(scale * .44, Math.min(W, H) * .30);
+
     canvas.classList.toggle('point', !!pointed);
     if (!overview) {
       const distance = n => Math.abs(n.sx - W / 2) + Math.abs(n.sy - H / 2);
@@ -228,14 +314,17 @@ export default function atlas(view) {
       visible.add(n.key);
       specimen(n, overview, n === active);
     }
+    for (const key of brightness.keys()) if (!visible.has(key)) brightness.delete(key);
     prune(job => !overview && visible.has(job.x + ',' + job.y));
+    marker(active);
+    for (const n of nodes) drawRings(n);
     if (pointed && pointed !== center) {
       g.fillStyle = '#fff4dc';
       g.textAlign = 'center';
       g.font = '14px Consolas, monospace';
       g.shadowColor = '#000';
       g.shadowBlur = 4;
-      g.fillText(address(pointed.info.x, pointed.info.y), pointed.sx, pointed.sy + pointed.r + 36);
+      g.fillText(address(pointed.info.x, pointed.info.y), pointed.sx, pointed.sy + pointed.r * .64 + 36);
       g.shadowBlur = 0;
     }
     if (title.dataset.key !== center.key) {
@@ -243,11 +332,17 @@ export default function atlas(view) {
       title.textContent = center.info.realmName;
       coords.textContent = address(center.info.x, center.info.y);
     }
+    const list = creatures.get(center.key) || [];
+    const ids = list.map(c => c.id).join(',');
+    if (sightings.dataset.ids !== ids) {
+      sightings.dataset.ids = ids;
+      sightings.replaceChildren(...list.map(c => h('a', { href: '/c/' + c.id, 'data-nav': true }, c.name + ' ↗')));
+    }
     // The button always opens the central tile, even when moving off a preview.
     enter.href = '/t/' + x + '/' + y;
     minus.disabled = z === 0;
     plus.disabled = z === ZOOMS.length - 1;
-    if (scale === ZOOMS[z]) settle(cols, rows);
+    if (!driftX && !driftY && scale === atZoom(z)) settle(cols, rows);
   }
 
   let timer, lastPosition;
@@ -292,12 +387,17 @@ export default function atlas(view) {
 
   function zoom(step, mx = W / 2, my = H / 2) {
     z = Math.max(0, Math.min(ZOOMS.length - 1, z + step));
+    z = Math.round(z * 1000) / 1000;
     anchor = [mx - W / 2, my - H / 2];
     draw();
   }
 
   function jump(tx, ty) {
-    scale = ZOOMS[z];
+    if (!reduced.matches) {
+      canvas.animate([{ opacity: .3, transform: 'scale(1.24)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 480, easing: 'ease-out' });
+    }
+    driftX = driftY = 0;
+    scale = atZoom(z);
     x = tx; y = ty; dx = dy = 0;
     hover = null;
     draw();
@@ -351,9 +451,9 @@ export default function atlas(view) {
     points.set(e.pointerId, pos);
     if (points.size === 2) {
       const d = distance();
-      if (d > pinch * 1.3 || d < pinch / 1.3) {
+      if (d && pinch) {
         const [a, b] = points.values();
-        zoom(d > pinch ? 1 : -1, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+        zoom(Math.log(d / pinch) * 2.3, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
         pinch = d;
       }
     } else if (drag) {
@@ -371,7 +471,7 @@ export default function atlas(view) {
     canvas.classList.remove('drag');
     if (drag && drag.moved <= 5) {
       const n = nearest(...position(e));
-      if (n) go(`/t/${n.info.x}/${n.info.y}`);
+      openNode(n, position(e));
     }
     drag = null;
   });
@@ -379,17 +479,19 @@ export default function atlas(view) {
   canvas.addEventListener('pointerleave', () => { hover = null; draw(); });
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
-    zoom(e.deltaY < 0 ? 1 : -1, ...position(e));
+    const delta = e.deltaY * (e.deltaMode ? 30 : e.ctrlKey ? 4 : 1);
+    zoom(Math.max(-1, Math.min(1, -delta / 110)), ...position(e));
   }, { passive: false });
   canvas.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowLeft') pan(-1, 0);
-    else if (e.key === 'ArrowRight') pan(1, 0);
-    else if (e.key === 'ArrowUp') pan(0, -1);
-    else if (e.key === 'ArrowDown') pan(0, 1);
+    if (e.key === 'ArrowLeft') driftX--;
+    else if (e.key === 'ArrowRight') driftX++;
+    else if (e.key === 'ArrowUp') driftY--;
+    else if (e.key === 'ArrowDown') driftY++;
     else if (e.key === '+' || e.key === '=') zoom(1);
     else if (e.key === '-') zoom(-1);
-    else if (e.key === 'Enter') go(enter.getAttribute('href'));
+    else if (e.key === 'Enter') enter.click();
     else return;
+    draw();
     e.preventDefault();
   });
   const ro = new ResizeObserver(resize);

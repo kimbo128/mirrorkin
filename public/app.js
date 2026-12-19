@@ -113,18 +113,12 @@ export function cropOf(c) {
 /** A canvas showing one creature, cropped around its circle. */
 export function creatureCanvas(c, px = 360) {
   const cv = h('canvas', { width: px, height: px, role: 'img', 'aria-label': `${c.name}, a creature in tile ${c.x}, ${c.y}` });
-  const SRC = 512;
+  const SRC = px >= 600 ? 1024 : px <= 120 ? 384 : 512;
   tile(c.x, c.y, SRC).then((src) => {
     const [x0, y0, s] = cropOf(c);
     const g = cv.getContext('2d');
     g.drawImage(src, x0 * SRC, y0 * SRC, s * SRC, s * SRC, 0, 0, px, px);
-    const k = px / s;
-    g.lineWidth = Math.max(2, px / 120);
-    g.strokeStyle = 'rgba(255,255,255,.9)';
-    g.setLineDash([px / 40, px / 60]);
-    g.beginPath();
-    g.arc((c.cx - x0) * k, (c.cy - y0) * k, c.r * k, 0, Math.PI * 2);
-    g.stroke();
+
   });
   return cv;
 }
@@ -134,6 +128,38 @@ export function creatureCard(c, sub) {
     creatureCanvas(c, 300),
     h('div', {}, h('b', {}, c.name), h('small', {}, sub ?? `#${c.id} · by ${c.explorer}`)));
 }
+
+// Keep the map position while browsing a tile and its creatures.
+let flight;
+export function atlasLink(x, y) {
+  return h('a', { href: history.state?.atlas || `/atlas?x=${x}&y=${y}&z=5`, 'data-nav': true }, '← Atlas');
+}
+
+export function enterTile(n, canvas) {
+  const r = canvas.getBoundingClientRect();
+  flight = { x: n.info.x, y: n.info.y, left: r.left + n.sx, top: r.top + n.sy, radius: n.r, image: n.image };
+  go(`/t/${n.info.x}/${n.info.y}`);
+}
+
+export function arrive(stage, image, x, y) {
+  const source = flight;
+  flight = null;
+  if (!source?.image || source.x !== x || source.y !== y) return;
+  image.getContext('2d').drawImage(source.image, 0, 0, image.width, image.height);
+  stage.querySelector('.loading').hidden = true;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  requestAnimationFrame(() => {
+    if (!stage.isConnected) return;
+    const r = stage.getBoundingClientRect();
+    const dx = source.left - r.left - r.width / 2;
+    const dy = source.top - r.top - r.height / 2;
+    stage.animate([
+      { transform: `translate(${dx}px, ${dy}px) scale(${2 * source.radius / r.width})`, opacity: .65, borderRadius: '50%' },
+      { transform: 'none', opacity: 1, borderRadius: '2px' }
+    ], { duration: 550, easing: 'cubic-bezier(.18,.72,.18,1)' });
+  });
+}
+
 
 // ---------- router ----------
 
@@ -160,10 +186,11 @@ async function show() {
   const view = document.getElementById('view');
   const my = ++seq;
   const hit = routes.find(([re]) => re.test(path));
-  if (cleanup) { cleanup(); cleanup = null; }
-  view.replaceChildren();
+
   document.querySelectorAll('header a[data-route]').forEach((a) => a.toggleAttribute('aria-current', false));
+  if (cleanup) { cleanup(); cleanup = null; }
   if (!hit) {
+    view.replaceChildren();
     view.append(h('div', { class: 'wrap' }, h('h1', {}, 'Nothing lives here'), h('p', {}, h('a', { href: '/atlas', 'data-nav': true }, 'Back to the atlas'))));
     return;
   }
@@ -171,14 +198,25 @@ async function show() {
   document.querySelector(`header a[data-route="${nav}"]`)?.setAttribute('aria-current', 'page');
   const mod = await load();
   if (my !== seq) return;
+  // Leave the previous image in place until the next module has loaded.
+  view.replaceChildren();
   document.title = 'Mirrorkin – The Noise Bestiary';
   cleanup = mod.default(view, path.match(re).slice(1)) || null;
   window.scrollTo(0, 0);
 }
 
 export function go(path) {
-  history.pushState(null, '', path);
-  show();
+  const atlas = location.pathname.startsWith('/atlas') ? location.pathname + location.search : history.state?.atlas;
+  history.pushState(/^\/(c|t)\//.test(path) ? { atlas } : null, '', path);
+  transition();
+}
+
+function transition() {
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    show();
+    return;
+  }
+  document.startViewTransition(show);
 }
 
 document.addEventListener('click', (e) => {
@@ -187,7 +225,7 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   go(a.getAttribute('href'));
 });
-addEventListener('popstate', show);
+addEventListener('popstate', transition);
 
 updateYou();
 show();

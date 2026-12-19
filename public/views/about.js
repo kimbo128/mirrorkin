@@ -7,7 +7,7 @@ export default function aboutView(view) {
   const nav = (href, text) => h('a', { href, 'data-nav': true }, text);
   view.append(h('div', { class: 'wrap prose' },
     h('h1', {}, 'About Mirrorkin'),
-    h('p', {}, 'Mirrorkin is an endless world of mirrored noise, and a shared bestiary of the creatures people find in it.'),
+    h('p', {}, 'Mirrorkin is an endless world of mirrored noise, and a shared bestiary of the demons people find in it.'),
     h('p', {}, 'Your brain cannot help seeing faces in symmetric patterns. This is called pareidolia: the same reason you see a face in a cloud, a power socket or an ink blot. Mirrorkin draws such patterns without end. The creatures are not painted in. They appear in the eye of whoever looks.'),
 
     h('h2', {}, 'How it works'),

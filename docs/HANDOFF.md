@@ -3,9 +3,9 @@
 Stand: 20.12.2026. Dieses Dokument enthält alles, was du brauchst, um an Mirrorkin weiterzuarbeiten.
 
 **Design-Branch `worktree-design` in PR #2 auf Basis von PR #1** – Abschnitt 8 beschreibt den ursprünglichen Stand vor dem Redesign.
-Die neue Startseite zeigt eine statische, mit Imagegen erstellte Nachtfalter-Illustration (`public/moth.webp`) und vier echte MK1-Kacheln.
-Die Schriften Instrument Serif und DM Sans liegen mit ihren OFL-Lizenzen in `public/fonts/`. Es gibt keine neuen Laufzeitabhängigkeiten.
-Der Atlas unter /atlas zeigt die Kacheln als Sternkarte. Er öffnet bei (3, −5), am Übergang aller vier Regionen.
+Die neue Startseite zeigt eine statische, mit Imagegen erstellte Libellenillustration (`public/dragonfly.webp`) und vier echte MK1-Kacheln.
+Die Schriften Grenze Gotisch, Instrument Serif und DM Sans liegen mit ihren OFL-Lizenzen in `public/fonts/`. Es gibt keine neuen Laufzeitabhängigkeiten.
+Der Atlas unter /atlas zeigt die Kacheln als ineinander übergehende Rauschbilder mit Sternkarte in der Fernansicht. Er öffnet bei (3, −5), am Übergang aller vier Regionen.
 Origin springt zu (0, 0). Die Hilfe enthält die Statistiken. Koordinatensuche, Zwei-Finger-Zoom und Tastatur sind verfügbar.
 Alte Links mit x, y oder z öffnen weiterhin den Atlas. MK1 hat mit Zustimmung des Inhabers vor dem Launch eine neue Schattierung erhalten.
 Das Feld und die Adressen bleiben gleich. Acht Referenzbilder decken alle vier Regionen ab. Vor dem Railway-Upload
@@ -63,7 +63,7 @@ in `public/`, die direkt ausgeliefert werden. Es gibt kein Framework und keine B
 public/
   index.html        App-Shell: Kopfleiste mit Navigation, <main id="view">, Toast
   style.css         das ganze Styling (eine Datei, CSS-Variablen in :root)
-  favicon.svg       Logo (oranger Nachtfalter), auch als <symbol id="mark"> genutzt
+  favicon.svg       Logo (rote Libelle), auch als <symbol id="mark"> genutzt
   mk1.js            DER GENERATOR (siehe Abschnitt 5)
   worker.js         Web Worker: rendert Kacheln mit mk1.js
   painter.js        Worker-Pool (bis 4), Warteschlange, Cache für 900 Kacheln

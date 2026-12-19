@@ -1,9 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
   <symbol id="mark" viewBox="0 0 40 40">
-    <g fill="#ff804b">
-      <path id="wing" fill-rule="evenodd" d="M18 19Q12 9 1 7Q1 22 13 22Q3 24 9 34Q18 31 18 19M6 13Q13 15 15 20Q8 19 6 13M10 29L15 24L12 29Z"/>
-      <use href="#wing" transform="translate(40) scale(-1 1)"/>
-      <path d="M20 12Q16 22 20 36Q24 22 20 12M20 1L21 5L25 6L21 7L20 11L19 7L15 6L19 5Z"/>
+    <g fill="#e74250">
+      <g id="pair">
+        <path d="M18 15C13 2 1 1 0 6Q1 11 18 15M18 16C7 12 0 16 1 20Q3 25 18 16"/>
+        <circle cx="18" cy="9" r="2.2"/>
+      </g>
+      <use href="#pair" transform="translate(40) scale(-1 1)"/>
+      <path d="M20 10Q15 15 19 21L20 39L21 21Q25 15 20 10"/>
     </g>
   </symbol>
   <use href="#mark"/>
