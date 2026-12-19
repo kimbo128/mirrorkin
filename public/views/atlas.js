@@ -1,16 +1,17 @@
 import { h, api, fmt, address, go } from '../app.js';
 import { peek, prune, onReady } from '../painter.js';
-import { tileInfo, validCoord } from '../mk1.js';
+import { tileInfo, validCoord, LIMIT } from '../mk1.js';
 
 const ZOOMS = [20, 32, 48, 72, 104, 150, 210];
-const SIZES = [32, 64, 128, 256];
+const SIZES = [64, 128, 256];
+const COLORS = ['#59d2da', '#c5aa86', '#f0858b', '#eee5cf'];
 
 export default function atlas(view) {
   const qs = new URLSearchParams(location.search);
   const qx = Number(qs.get('x')), qy = Number(qs.get('y')), qz = Number(qs.get('z'));
   let cx = validCoord(qx) && qs.has('x') ? qx + 0.5 : 0.5;
   let cy = validCoord(qy) && qs.has('y') ? qy + 0.5 : 0.5;
-  let z = qs.has('z') && Number.isInteger(qz) && qz >= 0 && qz < ZOOMS.length ? qz : 3;
+  let z = qs.has('z') && Number.isInteger(qz) && qz >= 0 && qz < ZOOMS.length ? qz : 5;
   let alive = true;
 
   const explored = new Set();
@@ -19,21 +20,23 @@ export default function atlas(view) {
   const statsEl = h('div', { class: 'stats glass' });
   const whereEl = h('span', { class: 'addr' });
   const goInput = h('input', { placeholder: 'x, y', 'aria-label': 'Go to tile x, y', inputmode: 'text' });
+  goInput.addEventListener('input', () => goInput.setCustomValidity(''));
   const touch = matchMedia('(pointer: coarse)').matches;
-  const hint = h('div', { class: 'hint glass' }, `Drag to travel. ${touch ? 'Use + and − to zoom.' : 'Scroll to zoom.'} Tap a tile to step inside and look for creatures.`);
+  const hint = h('div', { class: 'hint glass' }, `Drag to travel. ${touch ? 'Pinch to zoom.' : 'Scroll to zoom.'} Tap a tile to explore.`);
   if (localStorage.getItem('mk-hint')) hint.hidden = true;
 
+  const legend = h('div', { class: 'legend glass' });
   view.append(h('section', { class: 'atlas' },
     canvas,
     h('div', { class: 'hud top' }, statsEl, hint),
     h('div', { class: 'hud bottom' },
-      h('div', { class: 'legend glass' }, h('b', {}, 'Veiled'), ' tiles are unexplored. ', h('b', {}, 'Rings'), ' are creatures.'),
+      legend,
       h('div', { class: 'where glass' },
         whereEl,
         h('button', { class: 'btn', 'aria-label': 'Zoom out', onclick: () => zoom(-1) }, '−'),
         h('button', { class: 'btn', 'aria-label': 'Zoom in', onclick: () => zoom(1) }, '+'),
         h('button', { class: 'btn', onclick: () => jump(0, 0) }, 'Origin'),
-        h('button', { class: 'btn', onclick: expedition }, 'Random expedition'),
+        h('button', { class: 'btn primary', onclick: expedition }, 'Random'),
         h('form', { onsubmit: goTo }, goInput, h('button', { class: 'btn' }, 'Go'))))));
 
   api('/stats').then((s) => statsEl.replaceChildren(
@@ -68,24 +71,41 @@ export default function atlas(view) {
   function paint() {
     queued = false;
     if (!alive) return;
+    cx = Math.max(-LIMIT, Math.min(cx, LIMIT));
+    cy = Math.max(-LIMIT, Math.min(cy, LIMIT));
     const ts = ZOOMS[z];
     const px = SIZES.find((s) => s >= ts * dpr) || SIZES[SIZES.length - 1];
-    const gap = ts >= 48 ? 2 : 1;
     const [xa, xb, ya, yb] = range();
+    // Stay within the painter's cache even on large displays.
+    const overview = ts < 48 || (xb - xa + 1) * (yb - ya + 1) > 900;
+    const description = overview ? 'Large dots mark explored tiles. Rings mark creatures.' : 'Dim tiles are unexplored. Rings mark creatures.';
+    if (legend.textContent !== description) legend.textContent = description;
+    const gap = overview ? 0 : 4;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = '#0b0a10';
+    g.fillStyle = '#101110';
     g.fillRect(0, 0, W, H);
-    for (let y = ya; y <= yb; y++) {
-      for (let x = xa; x <= xb; x++) {
+    for (let y = Math.max(ya, -LIMIT); y <= Math.min(yb, LIMIT); y++) {
+      for (let x = Math.max(xa, -LIMIT); x <= Math.min(xb, LIMIT); x++) {
         const sx = W / 2 + (x - cx) * ts, sy = H / 2 + (y - cy) * ts, s = ts - gap;
-        const img = peek(x, y, px);
-        if (img) g.drawImage(img, sx, sy, s, s);
-        else { g.fillStyle = '#16141e'; g.fillRect(sx, sy, s, s); }
         const key = x + ',' + y;
-        if (!explored.has(key)) { g.fillStyle = 'rgba(11,10,16,.58)'; g.fillRect(sx, sy, s, s); }
+        const visited = explored.has(key);
+        if (overview) {
+          const info = tileInfo(x, y);
+          g.fillStyle = COLORS[info.realm];
+          g.globalAlpha = visited ? 1 : .28 + info.tint * .42;
+          g.beginPath();
+          g.arc(sx + s / 2, sy + s / 2, visited ? 6 : 1 + info.seed % 3, 0, Math.PI * 2);
+          g.fill();
+          g.globalAlpha = 1;
+        } else {
+          const img = peek(x, y, px);
+          if (img) g.drawImage(img, sx, sy, s, s);
+          else { g.fillStyle = '#222320'; g.fillRect(sx, sy, s, s); }
+          if (!visited) { g.fillStyle = 'rgba(16,17,16,.42)'; g.fillRect(sx, sy, s, s); }
+        }
         const list = creatures.get(key);
         if (list) {
-          g.strokeStyle = '#ffd23f';
+          g.strokeStyle = '#ff804b';
           g.lineWidth = ts >= 72 ? 2 : 1.5;
           for (const c of list) {
             g.beginPath();
@@ -98,22 +118,26 @@ export default function atlas(view) {
         }
       }
     }
-    prune((job) => job.size === px && job.x >= xa && job.x <= xb && job.y >= ya && job.y <= yb);
+    prune((job) => !overview && job.size === px && job.x >= xa && job.x <= xb && job.y >= ya && job.y <= yb);
     const mx = Math.floor(cx), my = Math.floor(cy);
     whereEl.textContent = `${address(mx, my)} · ${tileInfo(mx, my).realmName}`;
     settle();
   }
 
   // ---------- data + URL, once the view stops moving ----------
-  let settleTimer = 0;
+  let settleTimer = 0, lastPosition = '';
   function settle() {
+    const position = [Math.floor(cx), Math.floor(cy), z, ...range()].join(',');
+    if (position === lastPosition) return;
+    lastPosition = position;
     clearTimeout(settleTimer);
     settleTimer = setTimeout(async () => {
-      history.replaceState(null, '', `/?x=${Math.floor(cx)}&y=${Math.floor(cy)}&z=${z}`);
+      history.replaceState(null, '', `/atlas?x=${Math.floor(cx)}&y=${Math.floor(cy)}&z=${z}`);
       const [xa, xb, ya, yb] = range();
       if (xb - xa > 100 || yb - ya > 100) return;
       try {
         const r = await api(`/area?x0=${xa}&x1=${xb}&y0=${ya}&y1=${yb}`);
+        if (!alive) return;
         for (const [x, y] of r.tiles) explored.add(x + ',' + y);
         const seen = new Set();
         for (const c of r.creatures) {
@@ -155,14 +179,35 @@ export default function atlas(view) {
 
   const tileAt = (mx, my) => [Math.floor(cx + (mx - W / 2) / ZOOMS[z]), Math.floor(cy + (my - H / 2) / ZOOMS[z])];
 
-  let drag = null;
+  const points = new Map();
+  function distance() {
+    const [a, b] = points.values();
+    return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  }
+  let drag = null, pinch = 0;
   canvas.addEventListener('pointerdown', (e) => {
-    if (!e.isPrimary) return;
-    drag = { x: e.clientX, y: e.clientY, moved: 0 };
+    if (points.size >= 2) return;
+    points.set(e.pointerId, e);
     canvas.setPointerCapture(e.pointerId);
+    if (points.size === 2) {
+      pinch = distance();
+      drag = null;
+      return;
+    }
+    drag = { x: e.clientX, y: e.clientY, moved: 0 };
   });
   canvas.addEventListener('pointermove', (e) => {
     const r = canvas.getBoundingClientRect();
+    if (points.has(e.pointerId)) points.set(e.pointerId, e);
+    if (points.size === 2) {
+      const d = distance();
+      if (d > pinch * 1.3 || d < pinch / 1.3) {
+        const [a, b] = points.values();
+        zoom(d > pinch ? 1 : -1, (a.clientX + b.clientX) / 2 - r.left, (a.clientY + b.clientY) / 2 - r.top);
+        pinch = d;
+      }
+      return;
+    }
     if (!drag) {
       if (e.pointerType === 'mouse') { hover = tileAt(e.clientX - r.left, e.clientY - r.top); draw(); }
       return;
@@ -175,8 +220,9 @@ export default function atlas(view) {
     draw();
   });
   canvas.addEventListener('pointerup', (e) => {
-    if (!drag) return;
+    if (!points.delete(e.pointerId)) return;
     canvas.classList.remove('drag');
+    if (!drag) return;
     if (drag.moved <= 5) {
       const r = canvas.getBoundingClientRect();
       const [x, y] = tileAt(e.clientX - r.left, e.clientY - r.top);
@@ -187,7 +233,7 @@ export default function atlas(view) {
     }
     drag = null;
   });
-  canvas.addEventListener('pointercancel', () => { drag = null; canvas.classList.remove('drag'); });
+  canvas.addEventListener('pointercancel', (e) => { points.delete(e.pointerId); drag = null; canvas.classList.remove('drag'); });
   canvas.addEventListener('pointerleave', () => { if (hover) { hover = null; draw(); } });
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();

@@ -9,9 +9,10 @@ function voterId() {
 export default function battleView(view) {
   const duel = h('div', { class: 'duel' });
   const note = h('p', { class: 'mu', role: 'status' }, ' ');
-  view.append(h('div', { class: 'wrap' },
-    h('h1', {}, 'Battle'),
-    h('p', { class: 'mu' }, 'Two creatures from the bestiary. Which one is more convincing? Pick one. Both move by the Elo rule, and the best rise to the top.'),
+  view.append(h('div', { class: 'wrap arena' },
+    h('p', { class: 'kicker' }, 'Battle'),
+    h('h1', {}, 'Which creature do you see more clearly?'),
+    h('p', { class: 'mu' }, 'Tap a creature or use the left and right arrow keys to vote. Each vote affects both ratings.'),
     duel, note));
   let alive = true, busy = false, pair = null;
 
@@ -21,7 +22,7 @@ export default function battleView(view) {
     pair = p;
     if (!p) {
       duel.replaceChildren();
-      note.replaceChildren('A battle needs at least two creatures. ', h('a', { href: '/', 'data-nav': true }, 'Go find some'), '.');
+      note.replaceChildren('A battle needs at least two creatures. ', h('a', { href: '/atlas', 'data-nav': true }, 'Go find some'), '.');
       return;
     }
     duel.replaceChildren(...p.map((c) => h('button', { onclick: () => pick(c.id), 'aria-label': `Pick ${c.name}` },

@@ -1,4 +1,4 @@
-import { h, api, address, date, toast, ensureExplorer, myName, fmtCoord } from '../app.js';
+import { h, api, address, date, toast, ensureExplorer, myName } from '../app.js';
 import { tile } from '../painter.js';
 import { tileInfo } from '../mk1.js';
 
@@ -20,7 +20,8 @@ export default function tileView(view, [xs, ys]) {
   const img = h('canvas', { width: SIZE, height: SIZE, 'aria-hidden': 'true' });
   const ink = h('canvas', { class: 'ink', width: SIZE, height: SIZE, role: 'img', 'aria-label': `Tile ${x}, ${y}. Click or tap a creature to mark it.` });
   const loading = h('div', { class: 'loading' }, 'Drawing the tile…');
-  const stage = h('div', { class: 'stage' }, img, ink, h('div', { class: 'seam' }),
+  const labels = h('div', { class: 'labels', 'aria-hidden': true });
+  const stage = h('div', { class: 'stage' }, img, ink, labels, h('div', { class: 'seam' }),
     h('div', { class: 'veil' }, 'Only the left half is computed. The right half is its mirror image.'), loading);
   const mirrorBtn = h('button', { class: 'btn', 'aria-pressed': 'false', onclick: () => {
     const open = stage.classList.toggle('open');
@@ -43,13 +44,13 @@ export default function tileView(view, [xs, ys]) {
 
   view.append(h('div', { class: 'wrap' },
     h('div', { class: 'crumbs' },
-      h('a', { href: `/?x=${x}&y=${y}&z=4`, 'data-nav': true }, '← Atlas'),
-      h('span', { class: 'mu' }, info.realmName)),
+      h('a', { href: `/atlas?x=${x}&y=${y}&z=4`, 'data-nav': true }, '← Atlas'),
+      h('span', { class: 'addr' }, address(x, y))),
     h('div', { class: 'tilepage' },
       h('div', {}, stage, h('div', { class: 'row below' }, mirrorBtn)),
       h('div', {},
-        h('h1', {}, `Tile ${fmtCoord(x)}, ${fmtCoord(y)}`),
-        h('p', { class: 'addr' }, address(x, y)),
+        h('p', { class: 'kicker' }, 'Field notes'),
+        h('h1', {}, info.realmName),
         exploredEl,
         h('p', {}, 'See a face or a creature? ', h('b', {}, 'Tap it'), ' on the picture. Drag to size the circle.'),
         form,
@@ -69,17 +70,11 @@ export default function tileView(view, [xs, ys]) {
   function drawInk() {
     const g = ink.getContext('2d');
     g.clearRect(0, 0, SIZE, SIZE);
-    g.font = '600 15px system-ui, sans-serif';
-    g.textAlign = 'center';
     for (const c of creatures) {
       g.setLineDash([9, 6]);
       g.lineWidth = 2.5;
-      g.strokeStyle = 'rgba(255,210,63,.95)';
+      g.strokeStyle = '#ff995c';
       g.beginPath(); g.arc(c.cx * SIZE, c.cy * SIZE, c.r * SIZE, 0, Math.PI * 2); g.stroke();
-      const ty = Math.min(SIZE - 10, c.cy * SIZE + c.r * SIZE + 20);
-      g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.7)'; g.setLineDash([]);
-      g.strokeText(c.name, c.cx * SIZE, ty);
-      g.fillStyle = '#ffd23f'; g.fillText(c.name, c.cx * SIZE, ty);
     }
     if (pending) {
       g.setLineDash([]);
@@ -119,7 +114,7 @@ export default function tileView(view, [xs, ys]) {
     form.hidden = false;
     err.textContent = '';
     nameInput.focus({ preventScroll: true });
-    form.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    form.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   });
 
   function cancel() {
@@ -151,6 +146,13 @@ export default function tileView(view, [xs, ys]) {
     const r = await api(`/tiles/${x}/${y}`);
     if (!alive) return;
     creatures = r.creatures;
+    labels.replaceChildren(...creatures.map((c) => {
+      const label = h('span', {}, c.name);
+      label.style.left = `${c.cx * 100}%`;
+      label.style.top = `min(calc(${(c.cy + c.r) * 100}% + 4px), 100% - 32px)`;
+      label.style.transform = `translateX(-${c.cx * 100}%)`;
+      return label;
+    }));
     drawInk();
     if (r.explored) {
       exploredEl.textContent = r.explored.first_by

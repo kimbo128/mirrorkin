@@ -230,7 +230,7 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 // ---------- pages ----------
 
 app.use(express.static(PUBLIC, { index: 'index.html' }));
-app.get(/^\/(t\/-?\d+\/-?\d+|c\/\d+|battle|top|about|you)\/?$/, (req, res) => res.sendFile('index.html', { root: PUBLIC }));
+app.get(/^\/(t\/-?\d+\/-?\d+|c\/\d+|atlas|battle|top|about|you)\/?$/, (req, res) => res.sendFile('index.html', { root: PUBLIC }));
 app.use((req, res) => res.status(404).sendFile('index.html', { root: PUBLIC }));
 
 app.use((err, req, res, next) => {

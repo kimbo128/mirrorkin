@@ -1,11 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <symbol id="mark" viewBox="0 0 32 32">
-    <rect width="32" height="32" rx="8" fill="#15131d"/>
-    <path d="M16 5c-4 2-8 5-8 11 0 5 3 9 8 11 5-2 8-6 8-11 0-6-4-9-8-11z" fill="#ffd23f"/>
-    <circle cx="12.5" cy="15" r="2.2" fill="#15131d"/>
-    <circle cx="19.5" cy="15" r="2.2" fill="#15131d"/>
-    <path d="M13 21c2 1.4 4 1.4 6 0" stroke="#15131d" stroke-width="1.6" fill="none" stroke-linecap="round"/>
-    <path d="M16 4v24" stroke="#15131d" stroke-width=".8" stroke-dasharray="1.5 1.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <symbol id="mark" viewBox="0 0 40 40">
+    <g fill="#ff804b">
+      <path id="wing" fill-rule="evenodd" d="M18 19Q12 9 1 7Q1 22 13 22Q3 24 9 34Q18 31 18 19M6 13Q13 15 15 20Q8 19 6 13M10 29L15 24L12 29Z"/>
+      <use href="#wing" transform="translate(40) scale(-1 1)"/>
+      <path d="M20 12Q16 22 20 36Q24 22 20 12M20 1L21 5L25 6L21 7L20 11L19 7L15 6L19 5Z"/>
+    </g>
   </symbol>
   <use href="#mark"/>
 </svg>

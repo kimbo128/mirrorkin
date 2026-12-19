@@ -2,7 +2,7 @@ import { tile } from './painter.js';
 
 // ---------- small helpers ----------
 
-/** h('a', {href: '/'}, 'text', child) — builds DOM without innerHTML, so names are always plain text. */
+/** h('a', {href: '/atlas'}, 'text', child) — builds DOM without innerHTML, so names are always plain text. */
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -59,7 +59,7 @@ export function forgetExplorer() {
 }
 
 function updateYou() {
-  document.getElementById('youLink').textContent = myName() || 'You';
+  document.getElementById('youLink').textContent = myName() || 'Explorer';
 }
 
 /** Makes sure this browser has an explorer name. Resolves false if the person cancels. */
@@ -138,7 +138,8 @@ export function creatureCard(c, sub) {
 // ---------- router ----------
 
 const routes = [
-  [/^\/$/, 'atlas', () => import('./views/atlas.js')],
+  [/^\/$/, 'home', () => import('./views/home.js')],
+  [/^\/atlas\/?$/, 'atlas', () => import('./views/atlas.js')],
   [/^\/t\/(-?\d+)\/(-?\d+)\/?$/, 'atlas', () => import('./views/tile.js')],
   [/^\/c\/(\d+)\/?$/, 'atlas', () => import('./views/creature.js')],
   [/^\/battle\/?$/, 'battle', () => import('./views/battle.js')],
@@ -151,19 +152,23 @@ let cleanup = null;
 let seq = 0;
 
 async function show() {
+  // Preserve atlas bookmarks from before the cover page.
+  if (location.pathname === '/' && /[?&][xyz]=/.test(location.search)) {
+    history.replaceState(null, '', '/atlas' + location.search);
+  }
   const path = location.pathname;
   const view = document.getElementById('view');
   const my = ++seq;
   const hit = routes.find(([re]) => re.test(path));
   if (cleanup) { cleanup(); cleanup = null; }
   view.replaceChildren();
-  document.querySelectorAll('nav a').forEach((a) => a.toggleAttribute('aria-current', false));
+  document.querySelectorAll('header a[data-route]').forEach((a) => a.toggleAttribute('aria-current', false));
   if (!hit) {
-    view.append(h('div', { class: 'wrap' }, h('h1', {}, 'Nothing lives here'), h('p', {}, h('a', { href: '/', 'data-nav': true }, 'Back to the atlas'))));
+    view.append(h('div', { class: 'wrap' }, h('h1', {}, 'Nothing lives here'), h('p', {}, h('a', { href: '/atlas', 'data-nav': true }, 'Back to the atlas'))));
     return;
   }
   const [re, nav, load] = hit;
-  document.querySelector(`nav a[data-route="${nav}"]`)?.setAttribute('aria-current', 'page');
+  document.querySelector(`header a[data-route="${nav}"]`)?.setAttribute('aria-current', 'page');
   const mod = await load();
   if (my !== seq) return;
   document.title = 'Mirrorkin – The Noise Bestiary';

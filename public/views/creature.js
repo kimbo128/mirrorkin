@@ -20,9 +20,10 @@ export default function creatureView(view, [ids]) {
         h('span', { class: 'mu' }, tileInfo(c.x, c.y).realmName)),
       h('div', { class: 'tilepage' },
         h('div', { class: 'stage' }, creatureCanvas(c, 640)),
-        h('div', {},
+        h('div', { class: 'record' },
+          h('p', { class: 'kicker' }, `Specimen No. ${c.id}`),
           h('h1', {}, c.name),
-          h('p', { class: 'mu' }, `Creature #${c.id}, found by ${c.explorer} on ${date(c.created_at)}.`),
+          h('p', { class: 'mu' }, `Found by ${c.explorer} on ${date(c.created_at)}.`),
           h('dl', { class: 'facts' },
             h('dt', {}, 'Address'), h('dd', { class: 'addr' }, address(c.x, c.y)),
             h('dt', {}, 'Realm'), h('dd', {}, tileInfo(c.x, c.y).realmName),
@@ -32,7 +33,7 @@ export default function creatureView(view, [ids]) {
             h('a', { class: 'btn primary', href: `/t/${c.x}/${c.y}`, 'data-nav': true }, 'Visit its tile'),
             h('button', { class: 'btn', onclick: share }, 'Share')))));
   }).catch((e) => {
-    if (alive) wrap.replaceChildren(h('h1', {}, e.status === 404 ? 'No such creature' : 'Something went wrong'), h('p', {}, h('a', { href: '/', 'data-nav': true }, 'Back to the atlas')));
+    if (alive) wrap.replaceChildren(h('h1', {}, e.status === 404 ? 'No such creature' : 'Something went wrong'), h('p', {}, h('a', { href: '/atlas', 'data-nav': true }, 'Back to the atlas')));
   });
 
   return () => { alive = false; };

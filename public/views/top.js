@@ -15,7 +15,7 @@ export default function topView(view) {
       h('h2', {}, 'Newest finds'),
       t.fresh.length
         ? h('div', { class: 'grid' }, t.fresh.map((c) => creatureCard(c)))
-        : h('p', { class: 'mu' }, 'The bestiary is still empty. ', h('a', { href: '/', 'data-nav': true }, 'Find the first creature'), '.'),
+        : h('p', { class: 'mu' }, 'The bestiary is still empty. ', h('a', { href: '/atlas', 'data-nav': true }, 'Find the first creature'), '.'),
       h('h2', {}, 'Explorers'),
       t.explorers.length
         ? h('table', {},

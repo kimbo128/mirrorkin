@@ -1,7 +1,12 @@
 # Mirrorkin – Übergabe an das nächste Modell
 
 Stand: 20.12.2026. Dieses Dokument enthält alles, was du brauchst, um an Mirrorkin weiterzuarbeiten.
-Die nächste Aufgabe ist **das Design**. Der Inhaber findet die Seite technisch in Ordnung, das Design aber schwach.
+
+**Design-Branch `worktree-design` auf Basis von PR #1** – Abschnitt 8 beschreibt den ursprünglichen Stand vor dem Redesign.
+Die neue Startseite zeigt eine statische, mit Imagegen erstellte Nachtfalter-Illustration (`public/moth.webp`) und vier echte MK1-Kacheln.
+Die Schriften Instrument Serif und DM Sans liegen mit ihren OFL-Lizenzen in `public/fonts/`. Es gibt keine neuen Laufzeitabhängigkeiten.
+Der Atlas unterstützt Zwei-Finger-Zoom und zeigt bei grosser Entfernung Regionen als farbige Punkte.
+Alte Links mit x, y oder z öffnen weiterhin den Atlas. MK1 und die Sicherheitsregeln sind unverändert.
 
 ---
 
@@ -54,7 +59,7 @@ in `public/`, die direkt ausgeliefert werden. Es gibt kein Framework und keine B
 public/
   index.html        App-Shell: Kopfleiste mit Navigation, <main id="view">, Toast
   style.css         das ganze Styling (eine Datei, CSS-Variablen in :root)
-  favicon.svg       Logo (gelbes Maskengesicht mit Spiegelachse), auch als <symbol id="mark"> genutzt
+  favicon.svg       Logo (oranger Nachtfalter), auch als <symbol id="mark"> genutzt
   mk1.js            DER GENERATOR (siehe Abschnitt 5)
   worker.js         Web Worker: rendert Kacheln mit mk1.js
   painter.js        Worker-Pool (bis 4), Warteschlange, Cache für 900 Kacheln
@@ -62,7 +67,8 @@ public/
   app.js            Router (History API), api(), h()-DOM-Helfer, Toast, Explorer-Identität,
                     creatureCanvas() (Ausschnitt um ein Wesen), creatureCard()
   views/
-    atlas.js        "/": Karte auf <canvas>, Ziehen, Zoom (Rad, +/−, Tasten), Nebel über unerkundeten Kacheln,
+    home.js         "/": Titelseite, Einstieg in Atlas, Zufallskachel und vier Regionen
+    atlas.js        "/atlas": Karte auf <canvas>, Ziehen, Zoom (Rad, +/−, Tasten), Nebel über unerkundeten Kacheln,
                     Ringe für Wesen, Stats-Leiste, "Origin", "Random expedition", Sprung zu "x, y"
     tile.js         "/t/:x/:y": Kachel 640px, Wesen antippen und Kreis ziehen, Name, Eintragen,
                     "Reveal the mirror", Liste der Wesen, Nachbar-Pfeile

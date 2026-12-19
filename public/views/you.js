@@ -1,7 +1,7 @@
 import { h, api, fmt, toast, ensureExplorer, setExplorer, forgetExplorer, go } from '../app.js';
 
 export default function youView(view) {
-  const wrap = h('div', { class: 'wrap' });
+  const wrap = h('div', { class: 'wrap prose' });
   view.append(wrap);
   let alive = true;
 
@@ -11,7 +11,7 @@ export default function youView(view) {
     const keyInput = h('input', { id: 'useKey', autocomplete: 'off', spellcheck: 'false' });
     const err = h('p', { class: 'err', role: 'alert' });
     wrap.replaceChildren(
-      h('h1', {}, 'You'),
+      h('h1', {}, 'Explorer'),
       h('p', {}, 'You are exploring anonymously. Choose an explorer name, and your finds will be credited to it.'),
       h('button', { class: 'btn primary', onclick: async () => { if (await ensureExplorer()) render(); } }, 'Choose an explorer name'),
       h('h2', {}, 'Already an explorer?'),
