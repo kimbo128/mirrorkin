@@ -1,28 +1,38 @@
 import { h, api, fmt, creatureCard } from '../app.js';
 
 export default function topView(view) {
-  const body = h('div', {}, h('p', { class: 'mu' }, 'Counting…'));
-  view.append(h('div', { class: 'wrap' }, h('h1', {}, 'Leaderboard'), body));
+  const content = h('section', { class: 'results', 'aria-live': 'polite' }, 'Opening the bestiary…');
+  const filters = h('div', { class: 'switcher', 'aria-label': 'Show results' });
+  view.append(h('div', { class: 'wrap ledger' },
+    h('p', { class: 'kicker' }, 'Community bestiary'),
+    h('h1', {}, 'Leaderboard'), filters, content));
   let alive = true;
-
-  api('/top').then((t) => {
+  api('/top').then(({ fresh, ranked, explorers }) => {
     if (!alive) return;
-    body.replaceChildren(
-      h('h2', {}, 'Most convincing demons'),
-      t.ranked.length
-        ? h('div', { class: 'grid' }, t.ranked.map((c, i) => creatureCard(c, `${i + 1}. · ${fmt(Math.round(c.elo))} · by ${c.explorer}`)))
-        : h('p', { class: 'mu' }, 'A demon is ranked after five battles. ', h('a', { href: '/battle', 'data-nav': true }, 'Start a battle'), '.'),
-      h('h2', {}, 'Newest finds'),
-      t.fresh.length
-        ? h('div', { class: 'grid' }, t.fresh.map((c) => creatureCard(c)))
-        : h('p', { class: 'mu' }, 'The bestiary is still empty. ', h('a', { href: '/atlas', 'data-nav': true }, 'Find the first demon'), '.'),
-      h('h2', {}, 'Explorers'),
-      t.explorers.length
+    const empty = (text, href, action) => h('div', { class: 'empty' },
+      h('p', { class: 'mu' }, text), h('a', { class: 'btn primary', 'data-nav': true, href }, action));
+    const sections = {
+      'Recent finds': () => fresh.length
+        ? h('div', { class: 'grid' }, fresh.map(c => creatureCard(c)))
+        : empty('No demons have been named yet.', '/atlas', 'Start the hunt'),
+      'Top demons': () => ranked.length
+        ? h('div', { class: 'grid' }, ranked.map((c, i) =>
+          creatureCard(c, `#${i + 1} · ${fmt(Math.round(c.elo))} Elo · by ${c.explorer}`)))
+        : empty('A demon enters the rankings after five battles.', '/battle', 'Visit the arena'),
+      'Explorers': () => explorers.length
         ? h('table', {},
-            h('thead', {}, h('tr', {}, h('th', {}, 'Explorer'), h('th', { class: 'n' }, 'Creatures'), h('th', { class: 'n' }, 'Tiles first explored'))),
-            h('tbody', {}, t.explorers.map((e) => h('tr', {}, h('td', {}, e.name), h('td', { class: 'n' }, fmt(e.creatures)), h('td', { class: 'n' }, fmt(e.tiles))))))
-        : h('p', { class: 'mu' }, 'No explorers yet.'));
-  }).catch((e) => { if (alive) body.replaceChildren(h('p', { class: 'err' }, e.message)); });
-
+          h('thead', {}, h('tr', {}, h('th', {}, 'Explorer'), h('th', { class: 'n' }, 'Demons'), h('th', { class: 'n' }, 'First visits'))),
+          h('tbody', {}, explorers.map(e => h('tr', {}, h('td', {}, e.name), h('td', { class: 'n' }, fmt(e.creatures)), h('td', { class: 'n' }, fmt(e.tiles))))))
+        : empty('No explorers have chosen a name yet.', '/you', 'Choose your name'),
+    };
+    for (const [label, render] of Object.entries(sections)) {
+      const tab = h('button', { class: 'btn', onclick: () => {
+        for (const el of filters.children) el.setAttribute('aria-pressed', String(el === tab));
+        content.replaceChildren(render());
+      } }, label);
+      filters.append(tab);
+    }
+    filters.children[ranked.length ? 1 : 0].click();
+  }).catch(e => { if (alive) content.textContent = e.message; });
   return () => { alive = false; };
 }

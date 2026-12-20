@@ -100,6 +100,8 @@ export function ensureExplorer() {
   });
 }
 
+export const realmCoords = [[10, -5], [-12, -20], [3, -5], [2, -15]];
+
 // ---------- creature pictures ----------
 
 /** The part of a tile around a creature: [x0, y0, size] in tile units. */
@@ -113,7 +115,7 @@ export function cropOf(c) {
 /** A canvas showing one creature, cropped around its circle. */
 export function creatureCanvas(c, px = 360) {
   const cv = h('canvas', { width: px, height: px, role: 'img', 'aria-label': `${c.name}, a creature in tile ${c.x}, ${c.y}` });
-  const SRC = px >= 600 ? 1024 : px <= 120 ? 384 : 512;
+  const SRC = px >= 600 ? 1536 : px <= 120 ? 384 : 512;
   tile(c.x, c.y, SRC).then((src) => {
     const [x0, y0, s] = cropOf(c);
     const g = cv.getContext('2d');
@@ -125,7 +127,7 @@ export function creatureCanvas(c, px = 360) {
 
 export function creatureCard(c, sub) {
   return h('a', { class: 'cc', href: `/c/${c.id}`, 'data-nav': true },
-    creatureCanvas(c, 300),
+    creatureCanvas(c, 400),
     h('div', {}, h('b', {}, c.name), h('small', {}, sub ?? `#${c.id} · by ${c.explorer}`)));
 }
 
@@ -166,7 +168,7 @@ export function arrive(stage, image, x, y) {
 const routes = [
   [/^\/$/, 'home', () => import('./views/home.js')],
   [/^\/atlas\/?$/, 'atlas', () => import('./views/atlas.js')],
-  [/^\/t\/(-?\d+)\/(-?\d+)\/?$/, 'atlas', () => import('./views/tile.js')],
+  [/^\/t\/(-?\d+)\/(-?\d+)\/?$/, 'home', () => import('./views/tile.js')],
   [/^\/c\/(\d+)\/?$/, 'atlas', () => import('./views/creature.js')],
   [/^\/battle\/?$/, 'battle', () => import('./views/battle.js')],
   [/^\/top\/?$/, 'top', () => import('./views/top.js')],

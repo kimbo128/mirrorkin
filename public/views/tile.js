@@ -1,12 +1,13 @@
+import { dive } from '../dive.js';
 import { h, api, address, date, toast, ensureExplorer, go, cropOf, creatureCanvas, atlasLink, arrive } from '../app.js';
 import { tile } from '../painter.js';
 import { tileInfo, validCoord } from '../mk1.js';
 
-const SIZE = 768;
+const SIZE = 1024;
 const clamp = (v) => Math.max(0, Math.min(1, v));
 
-export default function tileView(view, [xs, ys]) {
-  const x = Number(xs), y = Number(ys);
+export default function tileView(view, [xs, ys], home = false) {
+  let x = Number(xs), y = Number(ys);
   if (!validCoord(x) || !validCoord(y)) {
     view.append(h('div', { class: 'wrap' }, h('h1', {}, 'Beyond the edge of the atlas')));
     return;
@@ -23,39 +24,105 @@ export default function tileView(view, [xs, ys]) {
   const mirror = h('button', { class: 'btn ghost', 'aria-pressed': 'false', onclick: () => {
     mirror.setAttribute('aria-pressed', String(stage.classList.toggle('open')));
   } }, 'Mirror axis');
-  const preview = h('canvas', { width: 180, height: 180, 'aria-label': 'Portrait preview' });
+  const preview = h('canvas', { width: 320, height: 320, 'aria-label': 'Portrait preview' });
   const radius = h('input', { type: 'range', min: 2, max: 50, step: .5, 'aria-label': 'Circle size',
     oninput: () => { if (mark) { mark.r = +radius.value / 100; paint(); } } });
   const name = h('input', { id: 'cName', maxlength: 40, autocomplete: 'off', placeholder: 'Name the demon', required: true });
   const err = h('p', { class: 'err', role: 'alert' });
-  const save = h('button', { class: 'btn primary', type: 'submit' }, 'Bind to bestiary');
+  const save = h('button', { class: 'btn primary', type: 'submit' }, 'Catch demon');
+  const sizeLabel = h('output', { 'aria-label': 'Seal radius' });
+  const adjust = (amount, label) => h('button', { class: 'btn', type: 'button', 'aria-label': label,
+    onclick: () => { if (!busy) { resize(mark.r + amount); paint(); } } }, amount < 0 ? '−' : '+');
   const editor = h('form', { class: 'editor', hidden: true, onsubmit: submit },
     h('div', { class: 'adjust' }, preview, h('div', {},
-      h('b', {}, 'Adjust the seal'), radius,
+      h('div', { class: 'size-label' }, 'Seal radius', sizeLabel),
+      h('div', { class: 'size-controls' }, adjust(-.01, 'Shrink seal'), radius, adjust(.01, 'Enlarge seal')),
       h('small', { class: 'mu' }, 'Drag the centre to move. Pull the rim to resize.'))),
     h('label', { for: 'cName' }, 'Demon name'), name, err,
     h('div', { class: 'row' }, save, h('button', { class: 'btn ghost', type: 'button', onclick: cancel }, 'Cancel')));
   const intro = h('div', { class: 'invitation' },
-    h('p', {}, 'Find the face hiding in the mirror. Tap its centre, then draw the seal around it.'),
-    h('button', { class: 'btn primary', onclick: () => { start(.5, .5); ink.focus(); } }, '⊕  Place a seal'));
+    h('img', { src: '/imp.webp', alt: '', width: 800, height: 533 }),
+    h('h1', {}, 'Spot the ', h('em', {}, 'demon!')),
+    h('p', {}, 'Tap a face to catch it. Scroll or pinch to dive into a detail.'));
   const list = h('div');
   const explored = h('p', { class: 'mu small below' });
-  const step = (a, b, label, arrow) => validCoord(a) && validCoord(b) &&
-    h('a', { class: 'btn ghost', href: `/t/${a}/${b}`, 'data-nav': true, 'aria-label': label, title: label }, arrow);
-  const tools = h('div', { class: 'tile-tools' }, mirror,
-    h('div', {}, step(x - 1, y, 'West', '←'), step(x, y - 1, 'North', '↑'), step(x, y + 1, 'South', '↓'), step(x + 1, y, 'East', '→')));
-  view.append(h('div', { class: 'wrap hunt' },
-    h('div', { class: 'crumbs' }, atlasLink(x, y), h('span', { class: 'addr' }, address(x, y))),
-    h('div', { class: 'tilepage' }, h('div', {}, stage, tools),
-      h('section', { class: 'notes' }, h('p', { class: 'kicker' }, 'Demon hunt'),
-        h('h1', {}, info.realmName), editor, intro, list, explored))));
-  arrive(stage, image, x, y);
-  tile(x, y, SIZE).then(src => {
-    if (!alive) return;
-    image.getContext('2d').drawImage(src, 0, 0);
-    loading.remove();
-    paint();
+  const lens = h('canvas', { class: 'lens', width: 320, height: 320, 'aria-hidden': true, hidden: true });
+  stage.append(lens);
+  let inspecting = false;
+  const inspect = h('button', { class: 'btn ghost', 'aria-pressed': 'false', onclick: () => {
+    if (zoom.moving()) return;
+    inspecting = !inspecting;
+    for (const btn of [forward, auto]) btn.disabled = inspecting;
+    if (inspecting) back.disabled = true;
+    else zoom.pause();
+    inspect.setAttribute('aria-pressed', String(inspecting));
+    inspect.textContent = inspecting ? 'Exit zoom' : 'Inspect';
+    lens.hidden = !inspecting;
+    if (inspecting) magnify(.5, .5);
+  } }, 'Inspect');
+  function magnify(u, v) {
+    const span = SIZE * .20;
+    const sx = Math.min(SIZE - span, Math.max(0, u * SIZE - span / 2));
+    const sy = Math.min(SIZE - span, Math.max(0, v * SIZE - span / 2));
+    lens.style.left = (sx + span / 2) / SIZE * 100 + '%';
+    lens.style.top = (sy + span / 2) / SIZE * 100 + '%';
+    lens.getContext('2d').drawImage(image, sx, sy, span, span, 0, 0, 320, 320);
+  }
+  const back = h('button', { class: 'btn', 'aria-label': 'Zoom back', title: 'Zoom back' }, '↶');
+  const forward = h('button', { class: 'btn primary' }, 'Dive deeper ↓');
+  const auto = h('button', { class: 'btn' });
+  const depth = h('span', { class: 'depth' });
+  const tools = h('div', { class: 'dive-tools' }, back, forward, auto);
+  const coords = h('span', { class: 'mono' }, address(x, y));
+  const locationBar = h('div', { class: 'realm' }, atlasLink(x, y), h('strong', {}, info.realmName), depth);
+  view.append(h('div', { class: 'game' }, intro,
+    h('div', { class: 'board' }, locationBar, stage, tools),
+    h('section', { class: 'notes' }, editor,
+      h('div', { class: 'modes' }, inspect, mirror,
+        h('button', { class: 'btn', onclick: () => { if (!zoom.moving()) start(.5, .5); } }, 'Mark centre')),
+      list, explored, coords)));
+  const zoom = dive({ initial: { x, y }, image, ink, back, forward, auto, depth,
+    locked: () => !!mark || inspecting || loading.isConnected,
+    change(node, src, continuing) {
+      x = node.x;
+      y = node.y;
+      coords.textContent = address(x, y);
+      locationBar.firstChild.replaceWith(atlasLink(x, y));
+      creatures = [];
+      list.replaceChildren();
+      explored.textContent = '';
+      show(src);
+      if (!continuing) settle(true);
+    }
   });
+  const controls = [...tools.children, ...view.querySelectorAll('.modes button')];
+  controls.forEach(btn => { btn.disabled = true; });
+  arrive(stage, image, x, y);
+  let revision = 0;
+  function show(src) {
+    image.getContext('2d').drawImage(src, 0, 0, SIZE, SIZE);
+    if (loading.isConnected) {
+      loading.remove();
+      controls.forEach(btn => { btn.disabled = false; });
+      zoom.pause();
+    }
+    if (inspecting) magnify(.5, .5);
+    paint();
+  }
+  function settle(visit) {
+    const id = ++revision;
+    const current = () => alive && revision === id && !zoom.moving();
+    if (loading.isConnected) tile(x, y, 384).then(src => {
+      if (current() && loading.isConnected) show(src);
+    });
+    tile(x, y, SIZE).then(src => { if (current()) show(src); });
+    const path = '/tiles/' + x + '/' + y;
+    const ready = visit ? api(path + '/visit', { method: 'POST' }).catch(() => {}) : Promise.resolve();
+    ready.then(() => current() && load(path, current)).catch(() => {
+      if (current()) list.textContent = 'Could not load sightings.';
+    });
+  }
+  settle(!home);
 
   function paint() {
     const g = ink.getContext('2d');
@@ -79,7 +146,7 @@ export default function tileView(view, [xs, ys]) {
       g.lineWidth = 1.5 * unit;
       g.strokeStyle = '#fff0d9';
       g.stroke();
-      g.fillStyle = '#ea3746';
+      g.fillStyle = '#cbff49';
       for (const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]) {
         g.beginPath();
         g.arc(c.cx + a * c.r, c.cy + b * c.r, (mark ? 5 : 3) * unit, 0, Math.PI * 2);
@@ -89,7 +156,7 @@ export default function tileView(view, [xs, ys]) {
     if (mark) {
       // A second broken ring makes the draggable seal visible on pale and dark noise.
       g.lineWidth = 1.5 * unit;
-      g.strokeStyle = '#ff5960';
+      g.strokeStyle = '#cbff49';
       g.setLineDash([unit * 2, unit * 5]);
       g.beginPath();
       g.arc(mark.cx, mark.cy, mark.r + unit * 9, 0, Math.PI * 2);
@@ -98,14 +165,19 @@ export default function tileView(view, [xs, ys]) {
     g.restore();
     if (!mark) return;
     radius.value = mark.r * 100;
+    sizeLabel.value = Number((mark.r * 100).toFixed(1)) + '%';
     const [left, top, side] = cropOf(mark);
-    preview.getContext('2d').drawImage(image, left * SIZE, top * SIZE, side * SIZE, side * SIZE, 0, 0, 180, 180);
+    preview.getContext('2d').drawImage(image, left * SIZE, top * SIZE, side * SIZE, side * SIZE, 0, 0, 320, 320);
   }
 
   function start(cx, cy) {
+    if (zoom.moving() || loading.isConnected) return;
+    if (inspecting) inspect.click();
     mark = { cx, cy, r: .13 };
     editor.hidden = false;
-    intro.hidden = tools.hidden = true;
+    tools.hidden = true;
+    stage.classList.add('marking');
+    list.hidden = explored.hidden = true;
     stage.classList.remove('open');
     mirror.setAttribute('aria-pressed', 'false');
     err.textContent = '';
@@ -115,7 +187,9 @@ export default function tileView(view, [xs, ys]) {
     if (busy) return;
     mark = drag = null;
     editor.hidden = true;
-    intro.hidden = tools.hidden = false;
+    tools.hidden = false;
+    stage.classList.remove('marking');
+    list.hidden = explored.hidden = false;
     name.value = '';
     paint();
   }
@@ -124,11 +198,26 @@ export default function tileView(view, [xs, ys]) {
     return [clamp((e.clientX - r.left) / r.width), clamp((e.clientY - r.top) / r.height)];
   };
   const resize = r => { mark.r = Math.min(.5, Math.max(.02, r)); };
+  const fingers = new Map();
+  let pinch = 0;
   ink.addEventListener('pointerdown', e => {
+    if (busy || loading.isConnected) return;
+    if (zoom.moving()) { zoom.pause(); return; }
+    if (e.pointerType === 'touch') {
+      fingers.set(e.pointerId, pos(e));
+      ink.setPointerCapture(e.pointerId);
+      if (fingers.size === 2 && (!mark || drag?.mode === 'create')) {
+        cancel();
+        const [a, b] = fingers.values();
+        pinch = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        return;
+      }
+    }
     if (!e.isPrimary || e.button !== 0 || busy) return;
     const [u, v] = pos(e);
     ink.focus({ preventScroll: true });
     ink.setPointerCapture(e.pointerId);
+    if (inspecting) { magnify(u, v); return; }
     if (!mark) {
       const hit = creatures.find(c => Math.hypot(c.cx - u, c.cy - v) <= c.r);
       if (hit) { drag = { hit, u, v }; return; }
@@ -142,7 +231,22 @@ export default function tileView(view, [xs, ys]) {
       paint();
     }
   });
+  for (const type of ['pointerup', 'pointercancel']) ink.addEventListener(type, e => {
+    fingers.delete(e.pointerId);
+    pinch = 0;
+  });
   ink.addEventListener('pointermove', e => {
+    if (fingers.has(e.pointerId)) fingers.set(e.pointerId, pos(e));
+    if (pinch) {
+      const [a, b] = fingers.values();
+      const delta = Math.hypot(a[0] - b[0], a[1] - b[1]) - pinch;
+      if (Math.abs(delta) > .07) {
+        zoom.manual(Math.sign(delta), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+        pinch = 0;
+      }
+      return;
+    }
+    if (inspecting && e.isPrimary) { magnify(...pos(e)); return; }
     if (!drag || !e.isPrimary || busy) return;
     const [u, v] = pos(e);
     if (drag.hit) {
@@ -166,7 +270,8 @@ export default function tileView(view, [xs, ys]) {
   });
   ink.addEventListener('pointercancel', () => { drag = null; });
   ink.addEventListener('keydown', e => {
-    if (busy) return;
+    if (busy || zoom.moving()) return;
+    if (inspecting && e.key === 'Escape') { inspect.click(); return; }
     const d = e.shiftKey ? .05 : .01;
     if (e.key === 'Enter') { if (mark) name.focus(); else start(.5, .5); }
     else if (!mark) return;
@@ -200,9 +305,9 @@ export default function tileView(view, [xs, ys]) {
     }
   }
 
-  async function load() {
-    const r = await api(`/tiles/${x}/${y}`);
-    if (!alive) return;
+  async function load(path, current) {
+    const r = await api(path);
+    if (!current()) return;
     creatures = r.creatures;
     paint();
     if (r.explored) explored.textContent = 'First explored ' +
@@ -211,9 +316,7 @@ export default function tileView(view, [xs, ys]) {
       creatures.length ? h('ul', { class: 'found' }, creatures.map(c => h('li', {},
         h('a', { href: '/c/' + c.id, 'data-nav': true }, creatureCanvas(c, 120),
           h('span', {}, c.name, h('small', {}, 'by ' + c.explorer)), '↗'))))
-        : h('p', { class: 'mu' }, 'No demon has been named here.'));
+        : h('p', { class: 'mu' }, 'No catches yet. Suspicious.'));
   }
-  api(`/tiles/${x}/${y}/visit`, { method: 'POST' }).catch(() => {}).then(() => alive && load())
-    .catch(() => { if (alive) list.textContent = 'Could not load sightings.'; });
-  return () => { alive = false; };
+  return () => { alive = false; zoom.destroy(); };
 }

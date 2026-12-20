@@ -1,9 +1,9 @@
-import { h, api, address, date, fmt, toast, creatureCanvas, atlasLink } from '../app.js';
+import { h, api, address, date, fmt, toast, creatureCanvas, atlasLink, cropOf } from '../app.js';
 import { tileInfo } from '../mk1.js';
 import { tile } from '../painter.js';
 
 export default function creatureView(view, [id]) {
-  const wrap = h('div', { class: 'wrap hunt' }, h('p', { class: 'mu' }, 'Opening the archive…'));
+  const wrap = h('div', { class: 'wrap hunt' }, h('p', { class: 'mu' }, 'Tracking demon…'));
   view.append(wrap);
   let alive = true;
   api('/creatures/' + id).then(c => {
@@ -18,11 +18,15 @@ export default function creatureView(view, [id]) {
     const source = h('canvas', { width: 768, height: 768, 'aria-label': 'Location in the full tile' });
     const portrait = creatureCanvas(c, 768);
     const frame = h('div', { class: 'stage apparition' }, source, portrait);
+    const [left, top, width] = cropOf(c);
+    portrait.style.transformOrigin = width === 1 ? 'center' :
+      (100 * left / (1 - width)) + '% ' + (100 * top / (1 - width)) + '%';
+    frame.style.setProperty('--crop', width);
     const reveal = h('button', { class: 'btn ghost', 'aria-pressed': 'false', onclick: () => {
       const open = frame.classList.toggle('reveal');
       reveal.setAttribute('aria-pressed', String(open));
-      reveal.textContent = open ? 'Show portrait' : 'Reveal the seal';
-    } }, 'Reveal the seal');
+      reveal.textContent = open ? 'Show portrait' : 'Show hiding spot';
+    } }, 'Show hiding spot');
     tile(c.x, c.y, 768).then(img => {
       const g = source.getContext('2d');
       g.drawImage(img, 0, 0);
@@ -42,14 +46,15 @@ export default function creatureView(view, [id]) {
         h('div', { class: 'record' },
           h('p', { class: 'kicker' }, 'Demon  /  No. ' + String(c.id).padStart(4, '0')),
           h('h1', {}, c.name),
-          h('p', { class: 'credit' }, 'Bound by ', h('b', {}, c.explorer)),
+          h('p', { class: 'credit' }, 'Caught by ', h('b', {}, c.explorer)),
           h('p', { class: 'mu' }, date(c.created_at), ' · ', tileInfo(c.x, c.y).realmName),
           h('dl', { class: 'facts' },
             h('dt', {}, 'Rating'), h('dd', {}, fmt(Math.round(c.elo))),
             h('dt', {}, 'Battles won'), h('dd', {}, fmt(c.wins) + ' / ' + fmt(c.battles)),
-            h('dt', {}, 'Rank'), h('dd', {}, c.battles >= 5 ? '#' + c.rank : 'Unranked until 5 battles')),
+            h('dt', {}, 'Rank'), h('dd', {}, c.battles >= 5 ? '#' + c.rank : '—')),
+          c.battles < 5 && h('p', { class: 'mu small' }, `Ranked after five battles · ${5 - c.battles} to go`),
           h('div', { class: 'row' },
-            h('a', { class: 'btn primary', href: tilePath, 'data-nav': true }, 'Return to the hunt'),
+            h('a', { class: 'btn primary', href: tilePath, 'data-nav': true }, 'Explore this tile'),
             h('a', { class: 'btn ghost', href: '/battle', 'data-nav': true }, 'Battle')))));
   }).catch(e => {
     if (alive) wrap.replaceChildren(h('h1', {}, e.status === 404 ? 'No such creature' : 'Something went wrong'), atlasLink(0, 0));

@@ -3,14 +3,14 @@
 Stand: 20.12.2026. Dieses Dokument enthält alles, was du brauchst, um an Mirrorkin weiterzuarbeiten.
 
 **Design-Branch `worktree-design` in PR #2 auf Basis von PR #1** – Abschnitt 8 beschreibt den ursprünglichen Stand vor dem Redesign.
-Die neue Startseite zeigt eine statische, mit Imagegen erstellte Libellenillustration (`public/dragonfly.webp`) und vier echte MK1-Kacheln.
-Die Schriften Grenze Gotisch, Instrument Serif und DM Sans liegen mit ihren OFL-Lizenzen in `public/fonts/`. Es gibt keine neuen Laufzeitabhängigkeiten.
-Der Atlas unter /atlas zeigt die Kacheln als ineinander übergehende Rauschbilder mit Sternkarte in der Fernansicht. Er öffnet bei (3, −5), am Übergang aller vier Regionen.
+Die Startseite ist das Spiel. Die Libelle in public/imp.webp ist eine statische Imagegen-Illustration. Lilita One und Nunito liegen samt Lizenzen in public/fonts/. Es gibt keine neuen Laufzeitabhängigkeiten.
+Die Jagd beginnt bei (10, −5). public/depth.js ordnet jedem der 25 Ausschnitte einer Kachel eine weitere MK1-Adresse derselben Region zu. public/dive.js animiert den Zoom mit gespiegelten Rändern und einer weichen Maske. Die Bilder sind eigenständige MK1-Kacheln. Der Pfad liegt im Browserverlauf, der Link enthält die Zieladresse. Wheel, Pinch, +/− und Auto führen durch die Ebenen. Die Leertaste schaltet Auto um, wenn das Bild fokussiert ist.
+Der Atlas unter /atlas zeigt im Detail Bilder der zentralen Region und farbige Punkte für andere Regionen. Weiteres Hineinzoomen öffnet die Jagd.
 Origin springt zu (0, 0). Die Hilfe enthält die Statistiken. Koordinatensuche, Zwei-Finger-Zoom und Tastatur sind verfügbar.
 Alte Links mit x, y oder z öffnen weiterhin den Atlas. MK1 hat mit Zustimmung des Inhabers vor dem Launch eine neue Schattierung erhalten.
 Das Feld und die Adressen bleiben gleich. Acht Referenzbilder decken alle vier Regionen ab. Vor dem Railway-Upload
 waren öffentlich null Wesen eingetragen. Die lokalen Testfunde stammen noch aus der früheren Darstellung.
-Das Deployment vom 20.12.2026 wurde direkt aus worktree-design hochgeladen.
+Inzwischen gibt es öffentliche Funde. MK1 bleibt eingefroren. Deployments erfolgen direkt aus worktree-design.
 
 ---
 

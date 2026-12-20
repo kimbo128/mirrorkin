@@ -5,13 +5,16 @@ const REPO = 'https://github.com/kimbo128/mirrorkin';
 export default function aboutView(view) {
   const a = (href, text) => h('a', { href }, text);
   const nav = (href, text) => h('a', { href, 'data-nav': true }, text);
-  view.append(h('div', { class: 'wrap prose' },
+  view.append(h('div', { class: 'wrap prose guidebook' },
+    h('p', { class: 'kicker' }, 'Field guide'),
     h('h1', {}, 'About Mirrorkin'),
     h('p', {}, 'Mirrorkin is an endless world of mirrored noise, and a shared bestiary of the demons people find in it.'),
-    h('p', {}, 'Your brain cannot help seeing faces in symmetric patterns. This is called pareidolia: the same reason you see a face in a cloud, a power socket or an ink blot. Mirrorkin draws such patterns without end. The creatures are not painted in. They appear in the eye of whoever looks.'),
+    h('p', {}, 'Ever seen a face in a cloud? That experience is called pareidolia. In Mirrorkin, two people can look at the same patch of noise and see entirely different demons.'),
 
+    h('a', { class: 'btn primary compass', href: '/', 'data-nav': true }, 'Start hunting'),
     h('h2', {}, 'How it works'),
     h('ul', {},
+      h('li', {}, 'Scroll into a detail to reveal another picture in the same realm. Each picture has 25 dive points. Zoom back to try a different one.'),
       h('li', {}, 'The world is a grid of tiles that never ends. Every tile has an address, such as ', h('span', { class: 'mono' }, 'MK1 · 40 · −7'), '.'),
       h('li', {}, 'Each tile is computed from its address alone, in your browser. Only the left half is computed; the right half is its mirror image. Neighbouring tiles share a realm, so the map forms regions: Abyssal Drift, Stone Reach, Ember Nebula and Ink Marsh.'),
       h('li', {}, 'The same address always gives the same picture, on every device. That is why every creature can be found again. The generator is called MK1 and it is frozen; new worlds will get a new name.'),

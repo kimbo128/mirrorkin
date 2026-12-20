@@ -1,18 +1,18 @@
 import { h, api, fmt, toast, ensureExplorer, setExplorer, forgetExplorer, go } from '../app.js';
 
 export default function youView(view) {
-  const wrap = h('div', { class: 'wrap prose' });
+  const wrap = h('div', { class: 'wrap prose identity-page' });
   view.append(wrap);
   let alive = true;
 
   function render() {
     const key = localStorage.getItem('mk-key');
     if (key) return known(key);
-    const keyInput = h('input', { id: 'useKey', autocomplete: 'off', spellcheck: 'false' });
+    const keyInput = h('input', { type: 'password', id: 'useKey', autocomplete: 'off', spellcheck: 'false' });
     const err = h('p', { class: 'err', role: 'alert' });
     wrap.replaceChildren(
-      h('h1', {}, 'Explorer'),
-      h('p', {}, 'You are exploring anonymously. Choose an explorer name, and your finds will be credited to it.'),
+      h('p', { class: 'kicker' }, 'Explorer identity'), h('h1', {}, 'Choose your name'),
+      h('p', {}, 'Give your discoveries a signature. Your browser keeps a secret key so you can return without an account.'),
       h('button', { class: 'btn primary', onclick: async () => { if (await ensureExplorer()) render(); } }, 'Choose an explorer name'),
       h('h2', {}, 'Already an explorer?'),
       h('form', { class: 'card', onsubmit: async (e) => {
@@ -39,14 +39,16 @@ export default function youView(view) {
     const stats = h('p', { class: 'mu' }, ' ');
     const keyEl = h('code', { class: 'mono' }, '••••••••••••••••');
     wrap.replaceChildren(
-      h('h1', {}, localStorage.getItem('mk-name') || 'You'),
+      h('p', { class: 'kicker' }, 'Explorer identity'), h('h1', {}, localStorage.getItem('mk-name') || 'You'),
       stats,
       h('h2', {}, 'Your key'),
-      h('p', {}, 'This key is your explorer name. Paste it on another device to explore there under the same name. Whoever holds it contributes under your name, so keep it to yourself.'),
+      h('p', {}, 'Save this key somewhere private. It is the only way to use your name on another device. Anyone with the key can act as you.'),
       h('div', { class: 'card' },
         h('p', {}, keyEl),
         h('div', { class: 'row' },
-          h('button', { class: 'btn', onclick: (e) => { keyEl.textContent = key; e.target.remove(); } }, 'Show'),
+          h('button', { class: 'btn', onclick: (e) => { const visible = e.target.textContent === 'Hide';
+            keyEl.textContent = visible ? '••••••••••••••••' : key;
+            e.target.textContent = visible ? 'Show' : 'Hide'; } }, 'Show'),
           h('button', { class: 'btn', onclick: () => navigator.clipboard.writeText(key).then(() => toast('Key copied'), () => toast('Copying failed')) }, 'Copy'))),
       h('h2', {}, 'Leave this device'),
       h('p', { class: 'mu' }, 'Removes your name and key from this browser. Without the key you cannot get the name back, so copy it first.'),

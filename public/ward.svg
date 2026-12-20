@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-200 -200 400 400" fill="none" stroke="#ed3746">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-200 -200 400 400" fill="none" stroke="#b58aff">
   <defs>
     <g id="spike">
       <path d="M0-198V-125M-6-167L0-184L6-167L0-150Z M-19-164L0-139L19-164"/>
@@ -8,7 +8,7 @@
     <g id="arm">
       <use href="#spike"/>
       <use href="#spike" transform="rotate(45)"/>
-      <path d="M57-157L63-152L69-152L65-147L64-141L59-146L53-146L57-151Z" fill="#ed3746"/>
+      <path d="M57-157L63-152L69-152L65-147L64-141L59-146L53-146L57-151Z" fill="#b58aff"/>
     </g>
   </defs>
   <circle r="176" stroke-dasharray="1 7"/>

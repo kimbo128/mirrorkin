@@ -6,7 +6,10 @@ const idle = [];
 const queue = [];              // jobs waiting for a worker: { key, x, y, size, resolve[] }
 const jobs = new Map();        // key -> job (queued or running)
 const cache = new Map();       // key -> canvas (insertion order = age)
-const MAX_CACHE = 900;
+// Bound RGBA storage as well as tile count. Full portraits are much larger
+// than map previews, especially during long sessions.
+const MAX_PIXELS = 32 * 1024 * 1024;
+let pixels = 0;
 let nextId = 0;
 const running = new Map();     // id -> job
 const listeners = new Set();
@@ -21,7 +24,12 @@ for (let i = 0; i < POOL; i++) {
     c.width = c.height = job.size;
     c.getContext('2d').putImageData(new ImageData(e.data.data, job.size, job.size), 0, 0);
     cache.set(job.key, c);
-    if (cache.size > MAX_CACHE) cache.delete(cache.keys().next().value);
+    pixels += job.size * job.size;
+    while (pixels > MAX_PIXELS) {
+      const [key, oldest] = cache.entries().next().value;
+      pixels -= oldest.width * oldest.height;
+      cache.delete(key);
+    }
     job.resolve.forEach((r) => r(c));
     listeners.forEach((f) => f(job));
     idle.push(w);
@@ -47,7 +55,11 @@ const keyOf = (x, y, size) => `${x},${y},${size}`;
 export function peek(x, y, size) {
   const key = keyOf(x, y, size);
   const c = cache.get(key);
-  if (c) return c;
+  if (c) {
+    cache.delete(key);
+    cache.set(key, c);
+    return c;
+  }
   if (!jobs.has(key)) {
     const job = { key, x, y, size, resolve: [] };
     jobs.set(key, job);
@@ -55,7 +67,7 @@ export function peek(x, y, size) {
     pump();
   }
   // Keep the previous detail level visible while zooming or focusing.
-  for (const px of [384, 192, 96]) {
+  for (const px of [768, 384, 192, 96]) {
     const fallback = cache.get(keyOf(x, y, px));
     if (fallback) return fallback;
   }
