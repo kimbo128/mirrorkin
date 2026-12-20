@@ -14,6 +14,8 @@ export default function aboutView(view) {
     h('p', {}, 'Ever seen a face in a cloud? That experience is called pareidolia. In Mirrorkin, two people can look at the same patch of noise and see entirely different creatures.'),
 
     h('a', { class: 'btn primary compass', href: '/', 'data-nav': true }, 'Start hunting'),
+    h('h2', {}, 'Memory chase'),
+    h('p', {}, 'On the ', nav('/atlas', 'Atlas'), ', tap the little runaway on the glowing portal. Watch where it jumps, then repeat its route. Each round adds one jump. Catch all four runaways to fill the top row of your Journal. These badges stay in this browser and are separate from public finds.'),
     h('h2', {}, 'How it works'),
     h('ul', {},
       h('li', {}, 'Scroll into a detail to reveal another picture in the same realm. Each picture has 25 dive points. Zoom back to try a different one.'),

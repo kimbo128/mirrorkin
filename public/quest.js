@@ -1,3 +1,5 @@
+import { sprite, caught } from './chase.js';
+import { strays } from './trails.js';
 import { h, realmCoords, go, api, creatureCanvas } from './app.js';
 import { REALMS } from './mk1.js';
 import { realms, findPatch, matchDistance } from './lore.js';
@@ -66,6 +68,10 @@ export function journal() {
   const book = h('dialog', { class: 'journal', 'aria-label': 'Pip’s journal' });
   book.append(h('div', { class: 'dialog-head' }, h('h2', {}, 'Pip’s journal'),
     h('button', { class: 'btn', 'aria-label': 'Close journal', onclick: () => book.close() }, '×')),
+    h('div', { class: 'strays' }, strays.map(([name, fact], i) =>
+      h('a', { href: '/atlas?x=' + realmCoords[i][0] + '&y=' + realmCoords[i][1], 'data-nav': true,
+        title: caught(i) ? fact : 'Catch in ' + REALMS[i].name, onclick: () => book.close(),
+        class: caught(i) ? 'collected' : 'missing' }, sprite(i), name))),
     collection(book),
     h('p', {}, 'I’m Pip. Dragonfly. Excellent pilot. Yesterday I flew into a mirror so hard my reflection broke into four pieces. Now the locals are wearing them.'),
     h('strong', {}, done + ' / 4 pieces recovered'),

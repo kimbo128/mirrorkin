@@ -12,6 +12,10 @@ Das Feld und die Adressen bleiben gleich. Acht Referenzbilder decken alle vier R
 waren öffentlich null Wesen eingetragen. Die lokalen Testfunde stammen noch aus der früheren Darstellung.
 Inzwischen gibt es öffentliche Funde. MK1 bleibt eingefroren. Deployments erfolgen direkt aus worktree-design.
 
+### Atlas und Memory Chase
+
+Über den Ausreisser auf der Karte starten vier Gedächtnisrunden. public/trails.js wählt vier echte Adressen der Region und eine Sprungfolge. public/chase.js steuert Wiedergabe und Eingabe. Taste 1 bis 4 oder Tippen wiederholt die Route. Optionale Klänge entstehen über Web Audio. Vier eigene SVG-Figuren erscheinen nach und nach im Journal. Die Abzeichen bleiben in mk-stray-0 bis mk-stray-3 im Browser. Das Spiel schreibt keine Funde auf den Server.
+
 ### Pip, Journal und Bildnachweis
 
 Die vier Regionen haben eigene Bewohner. Die Libelle Pip sucht die vier Teile ihres Spiegelbilds. Pro Region führen drei Bildausschnitte durch die Suche. Beide Spiegelhälften zählen. public/lore.js enthält die Geschichten und die Auswahl kontrastreicher Ausschnitte. public/quest.js verwaltet das Spiel und das Journal. Fortschritt und gemerkte Fund-IDs bleiben lokal in mk-pip-1 und mk-pins. Die Quest erstellt keine öffentlichen Wesen.
