@@ -14,14 +14,14 @@ export default function topView(view) {
     const sections = {
       'Recent finds': () => fresh.length
         ? h('div', { class: 'grid' }, fresh.map(c => creatureCard(c)))
-        : empty('No demons have been named yet.', '/atlas', 'Start the hunt'),
-      'Top demons': () => ranked.length
+        : empty('No creatures have been named yet.', '/atlas', 'Start the hunt'),
+      'Top creatures': () => ranked.length
         ? h('div', { class: 'grid' }, ranked.map((c, i) =>
           creatureCard(c, `#${i + 1} · ${fmt(Math.round(c.elo))} Elo · by ${c.explorer}`)))
-        : empty('A demon enters the rankings after five battles.', '/battle', 'Visit the arena'),
+        : empty('A creature enters the rankings after five battles.', '/battle', 'Visit the arena'),
       'Explorers': () => explorers.length
         ? h('table', {},
-          h('thead', {}, h('tr', {}, h('th', {}, 'Explorer'), h('th', { class: 'n' }, 'Demons'), h('th', { class: 'n' }, 'First visits'))),
+          h('thead', {}, h('tr', {}, h('th', {}, 'Explorer'), h('th', { class: 'n' }, 'Creatures'), h('th', { class: 'n' }, 'First visits'))),
           h('tbody', {}, explorers.map(e => h('tr', {}, h('td', {}, e.name), h('td', { class: 'n' }, fmt(e.creatures)), h('td', { class: 'n' }, fmt(e.tiles))))))
         : empty('No explorers have chosen a name yet.', '/you', 'Choose your name'),
     };

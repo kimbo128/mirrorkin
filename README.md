@@ -32,3 +32,11 @@ npm test
 ## Licences
 
 Code: MIT. Bestiary data (`/api/export.json`): CC BY 4.0.
+
+## Verify a picture
+
+Choose **JSON ↓** on a tile or creature page. From this repository with Node 24, run:
+
+    node verify.mjs path/to/file.json
+
+The verifier redraws MK1 at the exported integer coordinates. It checks SHA-256 over the full square of RGBA bytes, left to right and top to bottom, at 1024 pixels per side for a tile or 1536 for a portrait source. For a creature it also recomputes the square crop from the normalised circle. Browser scaling, overlays and names are outside the pixel checksum. The file does not authenticate a finder or prove the date of a discovery.

@@ -9,7 +9,7 @@ function voterId() {
 export default function battleView(view) {
   const duel = h('div', { class: 'duel' });
   const note = h('p', { class: 'mu', role: 'status' }, ' ');
-  const heading = h('h1', {}, 'Demon battle');
+  const heading = h('h1', {}, 'Mirror match');
   const help = h('p', { class: 'mu' }, 'Calling the next pair…');
   view.append(h('div', { class: 'wrap arena' },
     h('p', { class: 'kicker' }, 'The arena'), heading, help, duel, note));
@@ -22,12 +22,12 @@ export default function battleView(view) {
     if (!p) {
       duel.replaceChildren();
       heading.textContent = 'The arena awaits';
-      help.textContent = 'Two demons must be named before the first battle can begin.';
-      note.replaceChildren(h('a', { class: 'btn primary compass', href: '/atlas', 'data-nav': true }, 'Hunt the next demon'),
+      help.textContent = 'Two creatures must be named before the first battle can begin.';
+      note.replaceChildren(h('a', { class: 'btn primary compass', href: '/atlas', 'data-nav': true }, 'Hunt the next creature'),
         h('a', { class: 'btn ghost', href: '/top', 'data-nav': true }, 'View discoveries'));
       return;
     }
-    help.textContent = 'Which demon do you see more clearly? Select its portrait or use the arrow keys.';
+    help.textContent = 'Which creature do you see more clearly? Select its portrait or use the arrow keys.';
     duel.replaceChildren(...p.map((c, i) => h('button', { onclick: () => pick(c.id), 'aria-label': `Pick ${c.name}` },
       creatureCanvas(c, 512), h('span', {}, h('kbd', {}, i ? '→' : '←'), c.name))));
   }

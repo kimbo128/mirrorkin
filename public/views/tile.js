@@ -1,3 +1,6 @@
+import { quest, journal } from '../quest.js';
+import { realms } from '../lore.js';
+import { proofButton } from '../proof.js';
 import { dive } from '../dive.js';
 import { h, api, address, date, toast, ensureExplorer, go, cropOf, creatureCanvas, atlasLink, arrive } from '../app.js';
 import { tile } from '../painter.js';
@@ -17,7 +20,7 @@ export default function tileView(view, [xs, ys], home = false) {
   let creatures = [], mark = null, drag = null, alive = true, busy = false;
   const image = h('canvas', { width: SIZE, height: SIZE, 'aria-hidden': true });
   const ink = h('canvas', { class: 'ink', width: SIZE, height: SIZE, tabindex: 0,
-    'aria-label': 'Mark a demon. Tap or press Enter to start, arrows to move, plus or minus to resize, Escape to cancel.' });
+    'aria-label': 'Mark a creature. Tap or press Enter to start, arrows to move, plus or minus to resize, Escape to cancel.' });
   const loading = h('div', { class: 'loading' }, 'Looking into the dark…');
   const stage = h('div', { class: 'stage' }, image, ink,
     h('div', { class: 'seam' }), h('div', { class: 'veil' }, 'This half is a reflection.'), loading);
@@ -27,23 +30,24 @@ export default function tileView(view, [xs, ys], home = false) {
   const preview = h('canvas', { width: 320, height: 320, 'aria-label': 'Portrait preview' });
   const radius = h('input', { type: 'range', min: 2, max: 50, step: .5, 'aria-label': 'Circle size',
     oninput: () => { if (mark) { mark.r = +radius.value / 100; paint(); } } });
-  const name = h('input', { id: 'cName', maxlength: 40, autocomplete: 'off', placeholder: 'Name the demon', required: true });
+  const name = h('input', { id: 'cName', maxlength: 40, autocomplete: 'off', placeholder: 'Give it a name', required: true });
   const err = h('p', { class: 'err', role: 'alert' });
-  const save = h('button', { class: 'btn primary', type: 'submit' }, 'Catch demon');
-  const sizeLabel = h('output', { 'aria-label': 'Seal radius' });
+  const save = h('button', { class: 'btn primary', type: 'submit' }, 'Save discovery');
+  const sizeLabel = h('output', { 'aria-label': 'Circle size' });
   const adjust = (amount, label) => h('button', { class: 'btn', type: 'button', 'aria-label': label,
     onclick: () => { if (!busy) { resize(mark.r + amount); paint(); } } }, amount < 0 ? '−' : '+');
   const editor = h('form', { class: 'editor', hidden: true, onsubmit: submit },
     h('div', { class: 'adjust' }, preview, h('div', {},
-      h('div', { class: 'size-label' }, 'Seal radius', sizeLabel),
+      h('div', { class: 'size-label' }, 'Circle size', sizeLabel),
       h('div', { class: 'size-controls' }, adjust(-.01, 'Shrink seal'), radius, adjust(.01, 'Enlarge seal')),
       h('small', { class: 'mu' }, 'Drag the centre to move. Pull the rim to resize.'))),
-    h('label', { for: 'cName' }, 'Demon name'), name, err,
+    h('label', { for: 'cName' }, 'Creature name'), name, err,
     h('div', { class: 'row' }, save, h('button', { class: 'btn ghost', type: 'button', onclick: cancel }, 'Cancel')));
   const intro = h('div', { class: 'invitation' },
     h('img', { src: '/imp.webp', alt: '', width: 800, height: 533 }),
-    h('h1', {}, 'Spot the ', h('em', {}, 'demon!')),
-    h('p', {}, 'Tap a face to catch it. Scroll or pinch to dive into a detail.'));
+    h('h1', { class: 'hunt-title' }, 'Spot the ', h('em', {}, 'Mirrorkin!')),
+    h('h1', { class: 'quest-title' }, 'Find the ', h('em', {}, realms[info.realm].relic.slice(4) + '!')),
+    h('p', {}, 'Tap a creature to name it. Scroll or pinch to dive deeper.'));
   const list = h('div');
   const explored = h('p', { class: 'mu small below' });
   const lens = h('canvas', { class: 'lens', width: 320, height: 320, 'aria-hidden': true, hidden: true });
@@ -51,6 +55,7 @@ export default function tileView(view, [xs, ys], home = false) {
   let inspecting = false;
   const inspect = h('button', { class: 'btn ghost', 'aria-pressed': 'false', onclick: () => {
     if (zoom.moving()) return;
+    hunt.card.disabled = !inspecting;
     inspecting = !inspecting;
     for (const btn of [forward, auto]) btn.disabled = inspecting;
     if (inspecting) back.disabled = true;
@@ -75,14 +80,28 @@ export default function tileView(view, [xs, ys], home = false) {
   const tools = h('div', { class: 'dive-tools' }, back, forward, auto);
   const coords = h('span', { class: 'mono' }, address(x, y));
   const locationBar = h('div', { class: 'realm' }, atlasLink(x, y), h('strong', {}, info.realmName), depth);
-  view.append(h('div', { class: 'game' }, intro,
+  const game = h('div', { class: 'game' }, intro,
     h('div', { class: 'board' }, locationBar, stage, tools),
     h('section', { class: 'notes' }, editor,
       h('div', { class: 'modes' }, inspect, mirror,
         h('button', { class: 'btn', onclick: () => { if (!zoom.moving()) start(.5, .5); } }, 'Mark centre')),
-      list, explored, coords)));
+      list, explored, h('div', { class: 'address-row' }, coords, proofButton(() => ({ x, y })))));
+  view.append(game);
+  const hunt = quest({ image, ink, stage, game, mirror, realm: info.realm,
+    seed: () => tileInfo(x, y).seed,
+    jump: (a, b) => zoom.manual(1, a, b),
+    onClose: () => { paint(); settle(false); }
+  });
+  const mission = h('div', { class: 'request' }, hunt.card,
+    h('button', { class: 'diary', onclick: journal, 'aria-label': 'Read Pip’s journal' }, 'Journal ↗'));
+  intro.append(mission, h('p', { class: 'aside' }, '“' + realms[info.realm].clue + '”'));
+  const questLink = history.state?.quest || new URLSearchParams(location.search).has('quest');
   const zoom = dive({ initial: { x, y }, image, ink, back, forward, auto, depth,
-    locked: () => !!mark || inspecting || loading.isConnected,
+    locked: () => !!mark || !!drag || inspecting || loading.isConnected,
+    onMotion: moving => {
+      game.classList.toggle('moving', moving);
+      hunt.card.disabled = moving;
+    },
     change(node, src, continuing) {
       x = node.x;
       y = node.y;
@@ -92,10 +111,11 @@ export default function tileView(view, [xs, ys], home = false) {
       list.replaceChildren();
       explored.textContent = '';
       show(src);
-      if (!continuing) settle(true);
+      if (hunt.active()) hunt.prepare();
+      else if (!continuing) settle(true);
     }
   });
-  const controls = [...tools.children, ...view.querySelectorAll('.modes button')];
+  const controls = [hunt.card, ...tools.children, ...view.querySelectorAll('.modes button')];
   controls.forEach(btn => { btn.disabled = true; });
   arrive(stage, image, x, y);
   let revision = 0;
@@ -105,6 +125,7 @@ export default function tileView(view, [xs, ys], home = false) {
       loading.remove();
       controls.forEach(btn => { btn.disabled = false; });
       zoom.pause();
+      if (questLink) hunt.start();
     }
     if (inspecting) magnify(.5, .5);
     paint();
@@ -122,11 +143,12 @@ export default function tileView(view, [xs, ys], home = false) {
       if (current()) list.textContent = 'Could not load sightings.';
     });
   }
-  settle(!home);
+  settle(!home && !questLink);
 
   function paint() {
     const g = ink.getContext('2d');
     g.clearRect(0, 0, SIZE, SIZE);
+    if (hunt.active()) return;
     g.save();
     g.scale(SIZE, SIZE);
     const unit = 1 / (ink.clientWidth || SIZE);
@@ -171,8 +193,9 @@ export default function tileView(view, [xs, ys], home = false) {
   }
 
   function start(cx, cy) {
-    if (zoom.moving() || loading.isConnected) return;
+    if (zoom.moving() || loading.isConnected || hunt.active()) return;
     if (inspecting) inspect.click();
+    hunt.card.disabled = true;
     mark = { cx, cy, r: .13 };
     editor.hidden = false;
     tools.hidden = true;
@@ -186,6 +209,7 @@ export default function tileView(view, [xs, ys], home = false) {
   function cancel() {
     if (busy) return;
     mark = drag = null;
+    hunt.card.disabled = false;
     editor.hidden = true;
     tools.hidden = false;
     stage.classList.remove('marking');
@@ -203,6 +227,7 @@ export default function tileView(view, [xs, ys], home = false) {
   ink.addEventListener('pointerdown', e => {
     if (busy || loading.isConnected) return;
     if (zoom.moving()) { zoom.pause(); return; }
+    if (hunt.active()) return;
     if (e.pointerType === 'touch') {
       fingers.set(e.pointerId, pos(e));
       ink.setPointerCapture(e.pointerId);
@@ -263,14 +288,22 @@ export default function tileView(view, [xs, ys], home = false) {
     }
     paint();
   });
+  ink.addEventListener('click', e => {
+    if (hunt.active() && !zoom.moving()) hunt.guess(...pos(e));
+  });
   ink.addEventListener('pointerup', e => {
     if (!e.isPrimary) return;
+    if (drag?.mode === 'create' && matchMedia('(max-width: 880px)').matches) {
+      const top = stage.getBoundingClientRect().top - document.querySelector('.bar').offsetHeight - 8;
+      const overflow = editor.getBoundingClientRect().bottom - innerHeight + 8;
+      window.scrollBy(0, Math.max(0, Math.min(top, overflow)));
+    }
     if (drag?.hit) go('/c/' + drag.hit.id);
     drag = null;
   });
   ink.addEventListener('pointercancel', () => { drag = null; });
   ink.addEventListener('keydown', e => {
-    if (busy || zoom.moving()) return;
+    if (busy || zoom.moving() || hunt.active()) return;
     if (inspecting && e.key === 'Escape') { inspect.click(); return; }
     const d = e.shiftKey ? .05 : .01;
     if (e.key === 'Enter') { if (mark) name.focus(); else start(.5, .5); }
@@ -290,7 +323,7 @@ export default function tileView(view, [xs, ys], home = false) {
   async function submit(e) {
     e.preventDefault();
     if (!mark || busy) return;
-    if (!name.value.trim()) { err.textContent = 'Give your demon a name first.'; return; }
+    if (!name.value.trim()) { err.textContent = 'Give this creature a name first.'; return; }
     busy = save.disabled = radius.disabled = name.disabled = true;
     err.textContent = '';
     try {
@@ -299,7 +332,7 @@ export default function tileView(view, [xs, ys], home = false) {
       if (alive) { go('/c/' + r.id); toast('Added to the bestiary'); }
     } catch (ex) {
       err.replaceChildren(ex.message);
-      if (ex.data?.id) err.append(' ', h('a', { href: '/c/' + ex.data.id, 'data-nav': true }, 'View demon'));
+      if (ex.data?.id) err.append(' ', h('a', { href: '/c/' + ex.data.id, 'data-nav': true }, 'View creature'));
     } finally {
       busy = save.disabled = radius.disabled = name.disabled = false;
     }

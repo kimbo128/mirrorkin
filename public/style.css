@@ -450,14 +450,14 @@ nav a, .identity, .btn { font-weight: 800; }
 .game {
   display: grid; width: min(94%, 1100px); margin: auto; min-height: calc(100svh - var(--bar));
   grid-template-columns: minmax(330px, 410px) minmax(0, min(55vw, max(440px, 100svh - 236px)));
-  gap: 0 clamp(28px, 6vw, 100px); padding-block: 24px 32px; justify-content: center; align-content: center;
+  gap: 0 clamp(28px, 6vw, 100px); padding-block: 24px 32px; justify-content: center; align-content: start;
 }
 .invitation { align-self: end; }
 .invitation img { width: min(95%, 40svh); height: auto; margin: -18px 0 -20px; transform: rotate(-6deg); }
 .invitation h1 { font-size: clamp(62px, min(7vw, 10svh), 100px); line-height: .86; transform: rotate(-4deg); text-shadow: 0 6px #090513; }
 .invitation em { display: block; color: var(--ac); font-style: normal; }
 .invitation p { font-size: 18px; margin: 26px 0 0; max-width: 31ch; }
-.board { grid-column: 2; grid-row: 1/3; width: 100%; align-self: center; }
+.board { grid-column: 2; grid-row: 1/3; width: 100%; align-self: start; }
 .stage { border-radius: 26px; outline: 3px solid #9771ed; outline-offset: 3px; box-shadow: 0 0 65px #753acb44; }
 .stage .film { pointer-events: none; }
 .realm, .dive-tools, .modes { display: flex; align-items: center; gap: 10px; }
@@ -514,3 +514,140 @@ nav a, .identity, .btn { font-weight: 800; }
 }
 
 .stage.marking .ink { outline: none; }
+
+/* Pip and the missing reflection */
+#journal, .diary, .mission { cursor: pointer; font: inherit; color: inherit; background: none; border: 0; padding: 0; }
+#journal { font-size: .95rem; font-weight: 800; color: #dccbff; }
+#journal:hover, .diary:hover { color: var(--ac); }
+.invitation h1 { font-size: clamp(54px, min(6.4vw, 8.7svh), 84px); }
+.invitation img { width: min(85%, 31svh); }
+.invitation .aside { font-size: 14px; color: #d1c0ec; margin-top: 9px; max-width: 39ch; }
+.request { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
+.mission { display: flex; align-items: center; text-align: left; gap: 14px; background: linear-gradient(115deg,#40266b,#211833);
+  padding: 9px 16px; border-radius: 18px; border: 1px solid #9365de; box-shadow: 0 4px #0a0615; font-weight: 900; flex: 1; }
+.mission:hover { border-color: var(--tint); }
+.mission:disabled { cursor: wait; }
+.mission span:first-child { font-size: 28px; color: var(--tint); text-shadow: 0 0 15px var(--tint); }
+.mission span:nth-child(2) { flex: 1; }
+.mission strong, .challenge strong { display: block; font: 21px/1.12 var(--display); }
+.mission small { color: var(--tint); font-weight: 800; }
+.diary { color: #d2b9ff; font-size: 14px; }
+.realm strong { color: var(--tint); }
+.address-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.address-row .proof { border: 0; background: none; color: #d9c6ff; font-size: 13px; box-shadow: none; padding: 0; }
+.tile-tools { flex-wrap: wrap; }
+.quote, .finale { color: #dfcfff; border-left: 3px solid #9462e8; padding-left: 14px; }
+.journal { width: min(650px,94vw); border-radius: 24px; }
+.journal .dialog-head { position: sticky; top: -1px; background: var(--panel); border-radius: 12px; padding-left: 12px; margin-bottom: 16px; }
+.journal article { display: grid; grid-template-columns: 22% 1fr; gap: 18px; margin: 18px 0; padding-top: 18px; border-top: 1px solid #ffffff24; }
+.journal canvas { width: 100%; border: 2px solid var(--tint); border-radius: 50%; }
+.journal h3 { font-size: 25px; margin: 4px 0 8px; }
+.journal article p { font-size: 15px; margin-bottom: 8px; }
+.journal article small, .relic { color: var(--tint); }
+.journal article a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 900; }
+.reward { text-align: center; border-radius: 22px; }
+.reward img { display: block; width: 55%; margin: auto; }
+.reward small { color: var(--ac); }
+.reward .row { justify-content: center; }
+.questing .notes, .questing .dive-tools, .questing .request, .questing .invitation p:not(.aside) { display: none; }
+.questing .aside { font-size: 20px; }
+.questing .invitation { align-self: center; grid-row: 1/3; }
+.questing .ink { opacity: 0; }
+.questing .board { position: relative; }
+.challenge { display: flex; align-items: center; gap: 14px; margin: 18px 0 0; }
+.challenge canvas { width: 94px; height: 94px; border-radius: 50%; border: 3px solid var(--tint); }
+.challenge > div:first-of-type { flex: 1; }
+.challenge > div:last-child { display: flex; gap: 6px; }
+.challenge p { margin: 0; font-size: 15px; line-height: 1.3; }
+.challenge strong { display: inline; margin-right: 8px; }
+.pips { color: var(--tint); letter-spacing: .15em; }
+.aim { pointer-events: none; width: 16%; aspect-ratio: 1; position: absolute; transform: translate(-50%, -50%); border-radius: 50%; border: 3px dashed var(--ac); box-shadow: 0 0 0 2px #080428; }
+.moving .aim { visibility: hidden; }
+.moving .modes { pointer-events: none; opacity: .5; }
+@media(min-width:881px) {
+  .game.questing { padding-block: 12px; grid-template-columns: minmax(330px,410px) minmax(0,min(55vw,max(360px, 100svh - 270px))); }
+  .questing .board { display: flex; flex-direction: column; }
+  .challenge { order: 1; }
+  .questing .stage { width: 100%; }
+  .notes .found { max-height: 145px; overflow: auto; }
+  .notes h2 { margin-top: 14px; }
+  .notes .below:empty { display: none; }
+}
+@media(max-width:920px) { #journal { font-size: clamp(12px,3.6vw,15px); } }
+@media(max-width:880px) {
+  .invitation { width: 100%; margin-bottom: 12px; }
+  .invitation h1 { font-size: min(7vw, 36px); }
+  .invitation img { width: 112%; margin: 0 0 0 -11%; }
+  .invitation .aside, .diary, .questing .invitation { display: none; }
+  .game:has(.marking) .request { visibility: hidden; }
+  .request { grid-column: 1/-1; margin-top: 9px; }
+  .mission { padding: 6px 12px; gap: 8px; border-radius: 13px; }
+  .mission span:nth-child(2) { display: flex; align-items: center; gap: 9px; justify-content: space-between; }
+  .mission strong { font-size: 17px; }
+  .mission span:first-child { font-size: 20px; }
+  .challenge { margin: 0 0 16px; gap: 10px; }
+  .challenge canvas { width: min(23vw,100px); height: auto; }
+  .challenge strong { display: block; font-size: 18px; }
+  .challenge > div:last-child { flex-direction: column; }
+  .challenge .btn { font-size: 14px; padding: 0 10px; }
+  .challenge p { font-size: 14px; min-height: 3.9em; }
+  .questing { justify-content: flex-start; }
+  .editor { padding-bottom: 14px; }
+  .editor .err:empty { display: none; }
+  .editor .row { margin-top: 12px; }
+}
+@media(max-height:700px) and (max-width:880px) {
+  .game { max-width: min(90vw, max(246px, 44svh)); }
+  .invitation img, .invitation h1, .invitation p { display: none; }
+  .invitation { display: block; }
+  .request { margin: 0; }
+}
+@media(orientation: landscape) and (max-height:540px) {
+  :root { --bar: 52px; }
+  .bar { display: flex; justify-content: space-between; padding: 0 2vw; }
+  .brand { font-size: 0; }
+  nav { gap: 1.5vw; }
+  .game { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); max-width: 94vw; gap: 6px 24px; padding: 6px 0; }
+  .game .board { grid-column: 2; align-self: start; width: min(100%, max(180px,100svh - 170px)); }
+  .game .invitation, .game .notes { grid-column: 1; }
+  .game .mission strong { font-size: 15px; }
+  .game .modes { flex-wrap: wrap; }
+  .game .realm { font-size: 12px; }
+  .game .realm strong { font-size: 14px; }
+  .game .dive-tools { gap: 5px; }
+  .game .dive-tools .btn { font-size: 14px; padding: 0 4px; min-width: 40px; }
+  .game.questing .board { display: contents; }
+  .questing .stage { grid-area: 1/2/3/3; width: min(100%,100svh - 84px); }
+  .challenge { flex-wrap: wrap; }
+  .challenge > div:last-child { flex-direction: row; }
+}
+
+.journal section { margin: 18px 0; padding: 14px; background: #120e21; border-radius: 14px; }
+.journal section h3 { margin: 0; }
+.journal section p { margin: 8px 0 0; font-size: 14px; }
+.pins { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.pins a { margin-top: 10px; font-size: 14px; text-decoration: none; }
+.pins canvas { display: block; width: 100%; height: auto; border-radius: 12px; }
+@media(max-width: 520px) {
+  .tile-tools .btn { padding-inline: 10px; font-size: 14px; }
+  .tile-tools { gap: 6px; }
+}
+
+@media(min-width:881px) {
+  .game { align-content: start; padding-top: max(24px,(100svh - 55vw - 204px) / 2); }
+  .game:not(.questing) .board { position: sticky; top: calc(var(--bar) + 14px); }
+  .game .invitation { margin-top: 10px; }
+}
+@media(max-width:880px) and (max-height:700px) {
+  .adjust small, .editor label { display: none; }
+  .adjust { margin: 0 0 6px; }
+  .notes:has(.editor:not([hidden])) { padding-top: 10px; }
+  .editor .row { margin-top: 6px; flex-wrap: nowrap; gap: 6px; }
+  .editor .btn { font-size: 14px; padding-inline: 8px; }
+  .modes .btn { font-size: 12px; padding: 0 5px; }
+  .mission strong { font-size: 15px; }
+  .dive-tools .primary { padding: 0 5px; }
+}
+
+.game:not(.questing) .quest-title, .questing .hunt-title { display: none; }
+.questing .quest-title em { color: var(--tint); }

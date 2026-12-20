@@ -12,6 +12,11 @@ Das Feld und die Adressen bleiben gleich. Acht Referenzbilder decken alle vier R
 waren öffentlich null Wesen eingetragen. Die lokalen Testfunde stammen noch aus der früheren Darstellung.
 Inzwischen gibt es öffentliche Funde. MK1 bleibt eingefroren. Deployments erfolgen direkt aus worktree-design.
 
+### Pip, Journal und Bildnachweis
+
+Die vier Regionen haben eigene Bewohner. Die Libelle Pip sucht die vier Teile ihres Spiegelbilds. Pro Region führen drei Bildausschnitte durch die Suche. Beide Spiegelhälften zählen. public/lore.js enthält die Geschichten und die Auswahl kontrastreicher Ausschnitte. public/quest.js verwaltet das Spiel und das Journal. Fortschritt und gemerkte Fund-IDs bleiben lokal in mk-pip-1 und mk-pins. Die Quest erstellt keine öffentlichen Wesen.
+Auf Kacheln und Fundseiten lädt JSON die Koordinaten mit SHA-256 der vollständigen RGBA-Pixel herunter. public/record.js enthält die gemeinsame Ausschnittsberechnung. node verify.mjs datei.json zeichnet die Quelle unabhängig neu und prüft Prüfsumme und Geometrie. Die Datei ist kein signierter Nachweis der Urheberschaft.
+
 ---
 
 ## 1. Worum es geht

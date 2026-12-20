@@ -66,7 +66,7 @@ export default function atlas(view) {
     recents.textContent = 'Loading sightings…';
     try {
       const { fresh } = await api('/top');
-      if (!fresh.length) { recents.textContent = 'The first demon is still out there.'; return; }
+      if (!fresh.length) { recents.textContent = 'The first creature is still out there.'; return; }
       recents.replaceChildren(...fresh.slice(0, 8).map(c => h('div', { class: 'sighting' },
         h('a', { href: '/c/' + c.id, 'data-nav': true }, creatureCanvas(c, 120),
           h('span', {}, c.name, h('small', {}, tileInfo(c.x, c.y).realmName))),
@@ -80,9 +80,9 @@ export default function atlas(view) {
         h('button', { type: 'button', class: 'btn', onclick: () => search.close() }, 'Cancel'))));
   const guide = h('dialog', { 'aria-label': 'Atlas guide' },
     h('h2', {}, 'Reading the atlas'),
-    h('p', {}, 'Drag to travel. Scroll or pinch to zoom. Select a picture to enter its tile and seal a demon.'),
+    h('p', {}, 'Drag to travel. Scroll or pinch to zoom. Select a picture to enter its tile and mark a creature.'),
     h('p', {}, 'Use the arrow keys to travel, + and − to zoom, and Enter to open the central tile.'),
-    h('p', {}, 'Only pictures from the centre realm are shown. Coloured dots lead to other realms. A fine halo marks a visit. Tap a red ring to open a demon directly.'),
+    h('p', {}, 'Only pictures from the centre realm are shown. Coloured dots lead to other realms. A fine halo marks a visit. Tap a red ring to open a creature directly.'),
     stats, button('Close', () => guide.close()));
   const minus = button('Zoom out', () => zoom(-1), '−');
   const plus = button('Zoom in', () => zoom(1), '+');
@@ -91,7 +91,7 @@ export default function atlas(view) {
   view.append(h('section', { class: 'atlas' },
     canvas, guide, search, paths,
     h('div', { class: 'chart-head' },
-      h('h1', {}, 'Demon Atlas'), button('Atlas guide', () => guide.showModal(), '?'),
+      h('h1', {}, 'Mirror Atlas'), button('Atlas guide', () => guide.showModal(), '?'),
       h('div', { class: 'travel' },
         button('Travel', showDirectory, 'Travel'), button('Find coordinates', () => search.showModal(), '⌖'),
         button('Origin', () => jump(0, 0)), random)),
@@ -248,7 +248,6 @@ export default function atlas(view) {
   }
 
   function openNode(n, pos) {
-    if (!n) return;
     history.replaceState(null, '', `/atlas?x=${x}&y=${y}&z=${z}`);
     if (pos) {
       for (const node of nodes) {
@@ -261,14 +260,14 @@ export default function atlas(view) {
         }
       }
     }
-    enterTile(n, canvas);
+    if (n) enterTile(n, canvas);
   }
 
   function nearest(mx, my) {
     let best = null, distance = Infinity;
     for (const n of nodes) {
       const d = Math.hypot(n.sx - mx, n.sy - my);
-      if (d < distance && d <= Math.max(16, scale * .49)) {
+      if (d < distance && d <= Math.max(18, n.r)) {
         best = n;
         distance = d;
       }
@@ -307,6 +306,7 @@ export default function atlas(view) {
     g.fillStyle = dust;
     g.fillRect(0, 0, W, H);
     nodes = [];
+    const realm = tileInfo(x, y).realm;
     let center;
     g.beginPath();
     for (let j = -rows; j <= rows; j++) {
@@ -324,7 +324,8 @@ export default function atlas(view) {
         const sy = H / 2 + (j - dy + (((seed >> 8) & 255) - 128) / 1024) * scale;
         const star = 1.6 + (seed % 4) * .65;
         const r = overview ? star : star + (scale * .49 - star) * detail;
-        const n = { sx, sy, r, info, key };
+        const foreign = !overview && info.realm !== realm;
+        const n = { sx, sy, r: foreign ? 4 : r, info, key, foreign };
         if (!i && !j) center = n;
         if (previous && previous.info.realm === info.realm) {
           g.moveTo(previous.sx, previous.sy);
@@ -355,7 +356,7 @@ export default function atlas(view) {
     for (const n of nodes) {
       if (n.sx + n.r < 0 || n.sx - n.r > W || n.sy + n.r < 0 || n.sy - n.r > H) continue;
       visible.add(n.key);
-      if (!overview && n.info.realm !== center.info.realm) {
+      if (n.foreign) {
         circle(n.sx, n.sy, 4);
         g.fillStyle = COLORS[n.info.realm];
         g.fill();
@@ -411,6 +412,7 @@ export default function atlas(view) {
     lastPosition = position;
     clearTimeout(timer);
     timer = setTimeout(async () => {
+      if (!location.pathname.startsWith('/atlas')) return;
       history.replaceState(null, '', `/atlas?x=${x}&y=${y}&z=${z}`);
       const found = new Set(), entries = new Map();
       try {

@@ -1,3 +1,4 @@
+import { cropOf } from './record.js';
 import { tile } from './painter.js';
 
 // ---------- small helpers ----------
@@ -104,23 +105,20 @@ export const realmCoords = [[10, -5], [-12, -20], [3, -5], [2, -15]];
 
 // ---------- creature pictures ----------
 
-/** The part of a tile around a creature: [x0, y0, size] in tile units. */
-export function cropOf(c) {
-  const s = Math.min(0.5, Math.max(0.14, c.r * 1.8));
-  const x0 = Math.min(1 - 2 * s, Math.max(0, c.cx - s));
-  const y0 = Math.min(1 - 2 * s, Math.max(0, c.cy - s));
-  return [x0, y0, 2 * s];
-}
+export { cropOf };
 
 /** A canvas showing one creature, cropped around its circle. */
 export function creatureCanvas(c, px = 360) {
   const cv = h('canvas', { width: px, height: px, role: 'img', 'aria-label': `${c.name}, a creature in tile ${c.x}, ${c.y}` });
-  const SRC = px >= 600 ? 1536 : px <= 120 ? 384 : 512;
-  tile(c.x, c.y, SRC).then((src) => {
+  const sizes = px >= 600 ? [384, 1536] : [px <= 120 ? 384 : 512];
+  let drawn = 0;
+  for (const size of sizes) tile(c.x, c.y, size).then(src => {
+    if (size <= drawn) return;
+    drawn = size;
     const [x0, y0, s] = cropOf(c);
     const g = cv.getContext('2d');
-    g.drawImage(src, x0 * SRC, y0 * SRC, s * SRC, s * SRC, 0, 0, px, px);
-
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(src, x0 * size, y0 * size, s * size, s * size, 0, 0, px, px);
   });
   return cv;
 }
@@ -209,7 +207,8 @@ async function show() {
 
 export function go(path) {
   const atlas = location.pathname.startsWith('/atlas') ? location.pathname + location.search : history.state?.atlas;
-  history.pushState(/^\/(c|t)\//.test(path) ? { atlas } : null, '', path);
+  const trail = history.state?.trail;
+  history.pushState(/^\/(c|t)\//.test(path) ? { atlas, trail } : null, '', path);
   transition();
 }
 
@@ -229,5 +228,6 @@ document.addEventListener('click', (e) => {
 });
 addEventListener('popstate', transition);
 
+document.getElementById('journal').onclick = async () => (await import('./quest.js')).journal();
 updateYou();
 show();

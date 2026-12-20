@@ -43,7 +43,7 @@ function project(g, parent, child, { u, v }, t) {
   g.globalCompositeOperation = 'source-over';
 }
 
-export function dive({ image, ink, back, forward, auto, depth, locked, change, initial }) {
+export function dive({ image, ink, back, forward, auto, depth, locked, onMotion, change, initial }) {
   const saved = history.state?.trail;
   const trail = saved?.at(-1)?.x === initial.x && saved.at(-1).y === initial.y ? saved : [initial];
   const film = document.createElement('canvas');
@@ -74,11 +74,12 @@ export function dive({ image, ink, back, forward, auto, depth, locked, change, i
     const target = dir < 0 ? trail.at(-2) : deeper(current.x, current.y, u, v);
     if (!target) return;
     moving = true;
+    onMotion(true);
     finishSoon = false;
     status();
     const src = await tile(target.x, target.y, size);
     if (stopped) return;
-    if (dir > 0) {
+    if (dir > 0 && playing) {
       const next = deeper(target.x, target.y);
       tile(next.x, next.y, size);
     }
@@ -101,6 +102,7 @@ export function dive({ image, ink, back, forward, auto, depth, locked, change, i
       else trail.pop();
       film.hidden = true;
       moving = false;
+      onMotion(false);
       const next = queued?.[0] < 0 && trail.length === 1 ? null : queued || (playing && [1]);
       queued = null;
       status();
@@ -122,7 +124,8 @@ export function dive({ image, ink, back, forward, auto, depth, locked, change, i
   };
   let wheel = 0, last = 0;
   ink.addEventListener('wheel', e => {
-    if (locked() || !e.deltaY) return;
+    if (locked() || ink.closest('.questing') || !e.deltaY) return;
+    if (e.deltaY > 0 && trail.length === 1 && !moving) return;
     e.preventDefault();
     if (e.timeStamp - last > 180) wheel = 0;
     last = e.timeStamp;
@@ -132,7 +135,7 @@ export function dive({ image, ink, back, forward, auto, depth, locked, change, i
     wheel = 0;
   }, { passive: false });
   ink.addEventListener('keydown', e => {
-    if (locked()) return;
+    if (locked() || ink.closest('.questing')) return;
     if (['+', '=', '-'].includes(e.key)) manual(e.key === '-' ? -1 : 1);
     else if (e.key === ' ') auto.click();
     else return;
