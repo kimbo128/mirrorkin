@@ -12,6 +12,7 @@ export async function imageRecord(c, pixels) {
   const hash = await crypto.subtle.digest('SHA-256', pixels);
   const sha256 = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
   const record = { gen, x, y, seed, realmName, size, format: 'RGBA8, row-major from top left', sha256 };
+  if (c.zoom) { record.gen = 'MK2'; record.zoom = c.zoom; }
   if (c.id) {
     const [left, top, side] = cropOf(c);
     record.creature = { id: c.id, name: c.name, cx: c.cx, cy: c.cy, r: c.r };

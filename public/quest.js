@@ -96,7 +96,7 @@ export function journal() {
   book.showModal();
 }
 
-export function quest({ image, ink, stage, game, realm, seed, jump, mirror, onClose }) {
+export function quest({ image, ink, stage, game, realm, seed, mirrored, jump, mirror, onClose }) {
   const story = realms[realm];
   let round = 0, target, playing = false, waiting = false;
   const sample = h('canvas', { width: 80, height: 80 });
@@ -166,7 +166,7 @@ export function quest({ image, ink, stage, game, realm, seed, jump, mirror, onCl
     clue.getContext('2d').drawImage(image, (target.u - span / 2) * w, (target.v - span / 2) * w, span * w, span * w, 0, 0, 200, 200);
     title.textContent = story.relic;
     dots.textContent = '◆'.repeat(round) + '◇'.repeat(3 - round);
-    hint.textContent = 'Tap this pattern in the picture. Either side counts.';
+    hint.textContent = mirrored() ? 'Tap this pattern in the picture. Either side counts.' : 'Tap this exact pattern in the picture.';
     for (const b of bar.querySelectorAll('button')) b.disabled = false;
   }
   function assist() {
@@ -177,7 +177,7 @@ export function quest({ image, ink, stage, game, realm, seed, jump, mirror, onCl
   function guess(a, b) {
     if (waiting) return;
     aim(a, b);
-    const d = matchDistance(a, b, target);
+    const d = mirrored() ? matchDistance(a, b, target) : Math.hypot(a - target.u, b - target.v);
     if (d > [.12, .1, .08][round]) {
       if (d < .2) {
         const direction = Math.abs(b - target.v) < .06 ? 'sideways' : b > target.v ? 'higher' : 'lower';
@@ -195,7 +195,7 @@ export function quest({ image, ink, stage, game, realm, seed, jump, mirror, onCl
     waiting = true;
     for (const btn of bar.querySelectorAll('button')) btn.disabled = true;
     hint.textContent = round === 1 ? 'Got it! Follow the trail…' : 'One more. No blinking!';
-    jump(target.u, target.v);
+    jump(mirrored() && a > .5 ? 1 - target.u : target.u, target.v);
   }
   function finish() {
     leave();

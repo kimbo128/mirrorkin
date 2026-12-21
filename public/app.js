@@ -18,7 +18,8 @@ export function h(tag, attrs, ...kids) {
 
 export const fmt = (n) => Number(n).toLocaleString('en-US');
 export const fmtCoord = (n) => (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('en-US').replace(/,/g, '\u2009');
-export const address = (x, y) => `MK1 · ${fmtCoord(x)} · ${fmtCoord(y)}`;
+export const address = (x, y, zoom = '') =>
+  (zoom ? 'MK2' : 'MK1') + ' · ' + fmtCoord(x) + ' · ' + fmtCoord(y) + (zoom ? ' · ' + zoom : '');
 export const date = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export function toast(msg) {
@@ -112,7 +113,7 @@ export function creatureCanvas(c, px = 360) {
   const cv = h('canvas', { width: px, height: px, role: 'img', 'aria-label': `${c.name}, a creature in tile ${c.x}, ${c.y}` });
   const sizes = px >= 600 ? [384, 1536] : [px <= 120 ? 384 : 512];
   let drawn = 0;
-  for (const size of sizes) tile(c.x, c.y, size).then(src => {
+  for (const size of sizes) tile(c.x, c.y, size, c.zoom).then(src => {
     if (size <= drawn) return;
     drawn = size;
     const [x0, y0, s] = cropOf(c);
@@ -207,8 +208,7 @@ async function show() {
 
 export function go(path) {
   const atlas = location.pathname.startsWith('/atlas') ? location.pathname + location.search : history.state?.atlas;
-  const trail = history.state?.trail;
-  history.pushState(/^\/(c|t)\//.test(path) ? { atlas, trail } : null, '', path);
+  history.pushState(/^\/(c|t)\//.test(path) ? { atlas } : null, '', path);
   transition();
 }
 

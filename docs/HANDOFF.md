@@ -1,10 +1,10 @@
 # Mirrorkin – Übergabe an das nächste Modell
 
-Stand: 20.12.2026. Dieses Dokument enthält alles, was du brauchst, um an Mirrorkin weiterzuarbeiten.
+Stand: 21.12.2026. Dieses Dokument enthält alles, was du brauchst, um an Mirrorkin weiterzuarbeiten.
 
 **Design-Branch `worktree-design` in PR #2 auf Basis von PR #1** – Abschnitt 8 beschreibt den ursprünglichen Stand vor dem Redesign.
 Die Startseite ist das Spiel. Die Libelle in public/imp.webp ist eine statische Imagegen-Illustration. Lilita One und Nunito liegen samt Lizenzen in public/fonts/. Es gibt keine neuen Laufzeitabhängigkeiten.
-Die Jagd beginnt bei (10, −5). public/depth.js ordnet jedem der 25 Ausschnitte einer Kachel eine weitere MK1-Adresse derselben Region zu. public/dive.js animiert den Zoom mit gespiegelten Rändern und einer weichen Maske. Die Bilder sind eigenständige MK1-Kacheln. Der Pfad liegt im Browserverlauf, der Link enthält die Zieladresse. Wheel, Pinch, +/− und Auto führen durch die Ebenen. Die Leertaste schaltet Auto um, wenn das Bild fokussiert ist.
+Die Jagd beginnt bei (10, −5). Die MK1-Bilder bleiben unverändert. Ab der ersten Zoomstufe verfeinert public/mk2.js den gewählten Ausschnitt rekursiv. public/depth.js kodiert die Zellen als A bis Y im URL-Parameter d. M ist die Mitte. public/zoom-camera.js zeichnet die Bewegung mit WebGL2 oder Canvas 2D. Die Pixel für Funde und JSON entstehen weiterhin im Worker. Die vorhandene Textspalte creatures.gen enthält MK1 oder MK2 mit Doppelpunkt und Pfad. Die API liefert gen und zoom getrennt. Wheel, Pinch, +/− und Auto führen durch die Ebenen. Die Leertaste schaltet Auto um, wenn das Bild fokussiert ist.
 Der Atlas unter /atlas zeigt im Detail Bilder der zentralen Region und farbige Punkte für andere Regionen. Weiteres Hineinzoomen öffnet die Jagd.
 Origin springt zu (0, 0). Die Hilfe enthält die Statistiken. Koordinatensuche, Zwei-Finger-Zoom und Tastatur sind verfügbar.
 Alte Links mit x, y oder z öffnen weiterhin den Atlas. MK1 hat mit Zustimmung des Inhabers vor dem Launch eine neue Schattierung erhalten.
@@ -18,7 +18,7 @@ Inzwischen gibt es öffentliche Funde. MK1 bleibt eingefroren. Deployments erfol
 
 ### Pip, Journal und Bildnachweis
 
-Die vier Regionen haben eigene Bewohner. Die Libelle Pip sucht die vier Teile ihres Spiegelbilds. Pro Region führen drei Bildausschnitte durch die Suche. Beide Spiegelhälften zählen. public/lore.js enthält die Geschichten und die Auswahl kontrastreicher Ausschnitte. public/quest.js verwaltet das Spiel und das Journal. Fortschritt und gemerkte Fund-IDs bleiben lokal in mk-pip-1 und mk-pins. Die Quest erstellt keine öffentlichen Wesen.
+Die vier Regionen haben eigene Bewohner. Die Libelle Pip sucht die vier Teile ihres Spiegelbilds. Pro Region führen drei Bildausschnitte durch die Suche. In symmetrischen Ansichten zählen beide Spiegelhälften. public/lore.js enthält die Geschichten und die Auswahl kontrastreicher Ausschnitte. public/quest.js verwaltet das Spiel und das Journal. Fortschritt und gemerkte Fund-IDs bleiben lokal in mk-pip-1 und mk-pins. Die Quest erstellt keine öffentlichen Wesen.
 Auf Kacheln und Fundseiten lädt JSON die Koordinaten mit SHA-256 der vollständigen RGBA-Pixel herunter. public/record.js enthält die gemeinsame Ausschnittsberechnung. node verify.mjs datei.json zeichnet die Quelle unabhängig neu und prüft Prüfsumme und Geometrie. Die Datei ist kein signierter Nachweis der Urheberschaft.
 
 ---

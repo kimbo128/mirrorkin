@@ -1,3 +1,4 @@
+import { onAtlas, tilePath, validZoom } from '../depth.js';
 import { chase, sprite } from '../chase.js';
 import { h, api, fmt, address, go, enterTile, creatureCanvas, realmCoords } from '../app.js';
 import { peek, prune, onReady, tile } from '../painter.js';
@@ -440,7 +441,7 @@ export default function atlas(view) {
     const ids = list.map(c => c.id).join(',');
     if (sightings.dataset.ids !== ids) {
       sightings.dataset.ids = ids;
-      sightings.replaceChildren(...list.map(c => h('a', { href: '/c/' + c.id, 'data-nav': true }, c.name + ' ↗')));
+      sightings.replaceChildren(...list.map(c => h('a', { href: '/c/' + c.id, 'data-nav': true }, c.name + (c.zoom ? ' · Depth ' + c.zoom.length : '') + ' ↗')));
     }
     // The button always opens the central tile, even when moving off a preview.
     if (enter.dataset.key !== center.key) {
@@ -475,7 +476,7 @@ export default function atlas(view) {
             for (const c of area.creatures) {
               const key = c.x + ',' + c.y;
               if (!entries.has(key)) entries.set(key, []);
-              entries.get(key).push(c);
+              entries.get(key).push(onAtlas(c));
             }
           }
         }
@@ -522,14 +523,17 @@ export default function atlas(view) {
 
   function goTo(e) {
     e.preventDefault();
-    const values = input.value.trim().replace(/^mk1/i, '').replace(/[−–]/g, '-')
+    const deep = /^mk2/i.test(input.value.trim());
+    const values = input.value.trim().replace(/^mk[12]/i, '').replace(/[−–]/g, '-')
       .replace(/[\u2009']/g, '').split(/[ ,·]+/).filter(Boolean);
-    if (values.length !== 2 || values.some(v => !/^-?\d+$/.test(v) || !validCoord(+v))) {
+    const zoom = deep ? values.pop()?.toUpperCase() : '';
+    if (values.length !== 2 || (deep && !zoom) || !validZoom(zoom) || values.some(v => !/^-?\d+$/.test(v) || !validCoord(+v))) {
       input.setCustomValidity('Enter two whole numbers, like 12, -40');
       input.reportValidity();
       return;
     }
     search.close();
+    if (zoom) return go(tilePath(+values[0], +values[1], zoom));
     jump(+values[0], +values[1]);
     canvas.focus();
   }

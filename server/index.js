@@ -1,3 +1,4 @@
+import { validZoom } from '../public/depth.js';
 import express from 'express';
 import { createHash, randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -60,8 +61,15 @@ async function explorer(req, required) {
   return rows[0] || null;
 }
 
+// The existing text column stores the version and the exact sub-window.
+// All MK1 rows keep their original generator value and tile addresses.
+function generator(path = '') {
+  if (!validZoom(path)) fail(400, 'Invalid zoom path.');
+  return path ? 'MK2:' + path : GEN;
+}
+
 const CREATURE = `
-  SELECT c.id, c.gen, c.x, c.y, c.cx, c.cy, c.r, c.name, c.elo, c.battles, c.wins, c.created_at,
+  SELECT c.id, split_part(c.gen, ':', 1) AS gen, split_part(c.gen, ':', 2) AS zoom, c.x, c.y, c.cx, c.cy, c.r, c.name, c.elo, c.battles, c.wins, c.created_at,
          e.name AS explorer
   FROM creatures c JOIN explorers e ON e.id = c.explorer_id`;
 
@@ -82,7 +90,7 @@ app.get('/api/area', async (req, res) => {
   if (x1 < x0 || y1 < y0 || x1 - x0 > 100 || y1 - y0 > 100) fail(400, 'Area too large.');
   const [tiles, creatures] = await Promise.all([
     q('SELECT x, y FROM tiles WHERE x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4', [x0, x1, y0, y1]),
-    q('SELECT id, x, y, cx, cy, r, name FROM creatures WHERE x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4 LIMIT 2000', [x0, x1, y0, y1]),
+    q("SELECT id, x, y, cx, cy, r, name, split_part(gen, ':', 2) AS zoom FROM creatures WHERE x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4 LIMIT 2000", [x0, x1, y0, y1]),
   ]);
   res.json({ tiles: tiles.rows.map((t) => [t.x, t.y]), creatures: creatures.rows });
 });
@@ -92,7 +100,7 @@ app.get('/api/tiles/:x/:y', async (req, res) => {
   const [tile, creatures] = await Promise.all([
     q(`SELECT t.first_at, e.name AS first_by FROM tiles t LEFT JOIN explorers e ON e.id = t.first_by
        WHERE t.x = $1 AND t.y = $2`, [x, y]),
-    q(`${CREATURE} WHERE c.x = $1 AND c.y = $2 ORDER BY c.id`, [x, y]),
+    q(`${CREATURE} WHERE c.x = $1 AND c.y = $2 AND c.gen = $3 ORDER BY c.id`, [x, y, generator(req.query.d)]),
   ]);
   res.json({ x, y, explored: tile.rows[0] || null, creatures: creatures.rows });
 });
@@ -142,18 +150,19 @@ app.post('/api/creatures', async (req, res) => {
   limit('creature:' + me.id, 30, 3_600_000);
   const b = req.body || {};
   const x = coord(b.x), y = coord(b.y);
+  const gen = generator(b.zoom);
   const num = (v, lo, hi) => (typeof v === 'number' && v >= lo && v <= hi ? v : fail(400, 'Invalid circle.'));
   const cx = num(b.cx, 0, 1), cy = num(b.cy, 0, 1), r = num(b.r, 0.02, 0.5);
   const name = cleanText(b.name, 1, 40, 'The name');
 
   // The same creature found again: a circle close to an existing one on this tile.
-  const { rows: near } = await q(`${CREATURE} WHERE c.x = $1 AND c.y = $2`, [x, y]);
+  const { rows: near } = await q(`${CREATURE} WHERE c.x = $1 AND c.y = $2 AND c.gen = $3`, [x, y, gen]);
   const twin = near.find((c) => Math.hypot(c.cx - cx, c.cy - cy) < 0.6 * Math.max(c.r, r) && Math.abs(c.r - r) < 0.6 * Math.max(c.r, r));
   if (twin) fail(409, `${twin.explorer} already found this one: “${twin.name}”.`, { id: twin.id });
 
   const { rows } = await q(
     'INSERT INTO creatures (gen, x, y, cx, cy, r, name, explorer_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',
-    [GEN, x, y, cx, cy, r, name, me.id]);
+    [gen, x, y, cx, cy, r, name, me.id]);
   await q('INSERT INTO tiles (x, y, first_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [x, y, me.id]);
   res.status(201).json({ id: rows[0].id });
 });

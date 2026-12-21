@@ -1,7 +1,7 @@
-import { render } from './mk1.js';
+import { picture } from './mk2.js';
 
 onmessage = (e) => {
-  const { id, x, y, size } = e.data;
-  const data = render(x, y, size);
+  const { id, x, y, size, zoom, margin } = e.data;
+  const data = picture(x, y, size, zoom, margin);
   postMessage({ id, data }, [data.buffer]);
 };

@@ -1,3 +1,4 @@
+import { validZoom } from '../depth.js';
 import { quest, journal } from '../quest.js';
 import { realms } from '../lore.js';
 import { proofButton } from '../proof.js';
@@ -10,12 +11,14 @@ const SIZE = 1024;
 const clamp = (v) => Math.max(0, Math.min(1, v));
 
 export default function tileView(view, [xs, ys], home = false) {
-  let x = Number(xs), y = Number(ys);
-  if (!validCoord(x) || !validCoord(y)) {
+  const x = Number(xs), y = Number(ys);
+  let path = new URLSearchParams(location.search).get('d') || '';
+  if (!validZoom(path) || !validCoord(x) || !validCoord(y)) {
     view.append(h('div', { class: 'wrap' }, h('h1', {}, 'Beyond the edge of the atlas')));
     return;
   }
   const info = tileInfo(x, y);
+  const mirrored = () => /^[CHMRW]*$/.test(path);
   document.title = info.realmName + ' – Mirrorkin';
   let creatures = [], mark = null, drag = null, alive = true, busy = false;
   const image = h('canvas', { width: SIZE, height: SIZE, 'aria-hidden': true });
@@ -78,8 +81,8 @@ export default function tileView(view, [xs, ys], home = false) {
   const auto = h('button', { class: 'btn' });
   const depth = h('span', { class: 'depth' });
   const tools = h('div', { class: 'dive-tools' }, back, forward, auto);
-  const coords = h('span', { class: 'mono' }, address(x, y));
-  const addressRow = h('div', { class: 'address-row' }, coords, proofButton(() => ({ x, y })));
+  const coords = h('span', { class: 'mono' }, address(x, y, path));
+  const addressRow = h('div', { class: 'address-row' }, coords, proofButton(() => ({ x, y, zoom: path })));
   const locationBar = h('div', { class: 'realm' }, atlasLink(x, y), h('strong', {}, info.realmName), depth);
   const game = h('div', { class: 'game' }, intro,
     h('div', { class: 'board' }, locationBar, stage, tools),
@@ -89,7 +92,7 @@ export default function tileView(view, [xs, ys], home = false) {
       addressRow, list, explored));
   view.append(game);
   const hunt = quest({ image, ink, stage, game, mirror, realm: info.realm,
-    seed: () => tileInfo(x, y).seed,
+    seed: () => info.seed, mirrored,
     jump: (a, b) => zoom.manual(1, a, b),
     onClose: () => { paint(); settle(false); }
   });
@@ -97,50 +100,57 @@ export default function tileView(view, [xs, ys], home = false) {
     h('button', { class: 'diary', onclick: journal, 'aria-label': 'Read Pip’s journal' }, 'Journal ↗'));
   intro.append(mission, h('p', { class: 'aside' }, '“' + realms[info.realm].clue + '”'));
   const questLink = history.state?.quest || new URLSearchParams(location.search).has('quest');
-  const zoom = dive({ initial: { x, y }, image, ink, back, forward, auto, depth,
+  const zoom = dive({ initial: { x, y, path }, image, ink, back, forward, auto, depth,
     locked: () => !!mark || !!drag || inspecting || loading.isConnected,
     onMotion: moving => {
       game.classList.toggle('moving', moving);
+      if (moving) stage.classList.remove('open');
+      if (moving) mirror.setAttribute('aria-pressed', 'false');
       hunt.card.disabled = moving;
     },
-    change(node, src, continuing) {
-      x = node.x;
-      y = node.y;
-      coords.textContent = address(x, y);
-      locationBar.firstChild.replaceWith(atlasLink(x, y));
+    change(nextPath, src, continuing, margin) {
+      path = nextPath;
+      coords.textContent = address(x, y, path);
       creatures = [];
       list.replaceChildren();
       explored.textContent = '';
-      show(src);
+      show(src, margin);
       if (hunt.active()) hunt.prepare();
       else if (!continuing) settle(true);
     }
   });
   const controls = [hunt.card, ...tools.children, ...view.querySelectorAll('.modes button')];
   controls.forEach(btn => { btn.disabled = true; });
-  arrive(stage, image, x, y);
+  if (!path) arrive(stage, image, x, y);
   let revision = 0;
-  function show(src) {
-    image.getContext('2d').drawImage(src, 0, 0, SIZE, SIZE);
+  function show(src, margin = 0) {
+    const side = src.width - 2 * margin;
+    if (!mirrored()) {
+      stage.classList.remove('open');
+      mirror.setAttribute('aria-pressed', 'false');
+    }
+    image.getContext('2d').drawImage(src, margin, margin, side, side, 0, 0, SIZE, SIZE);
     if (loading.isConnected) {
       loading.remove();
       controls.forEach(btn => { btn.disabled = false; });
       zoom.pause();
       if (questLink) hunt.start();
     }
+    mirror.disabled = !mirrored();
     if (inspecting) magnify(.5, .5);
     paint();
   }
   function settle(visit) {
     const id = ++revision;
     const current = () => alive && revision === id && !zoom.moving();
-    if (loading.isConnected) tile(x, y, 384).then(src => {
+    if (loading.isConnected && !path) tile(x, y, 384).then(src => {
       if (current() && loading.isConnected) show(src);
     });
-    tile(x, y, SIZE).then(src => { if (current()) show(src); });
-    const path = '/tiles/' + x + '/' + y;
-    const ready = visit ? api(path + '/visit', { method: 'POST' }).catch(() => {}) : Promise.resolve();
-    ready.then(() => current() && load(path, current)).catch(() => {
+    tile(x, y, SIZE, path).then(src => { if (current()) show(src); });
+    const base = '/tiles/' + x + '/' + y;
+    const query = path ? '?d=' + path : '';
+    const ready = visit && !path ? api(base + '/visit', { method: 'POST' }).catch(() => {}) : Promise.resolve();
+    ready.then(() => current() && load(base + query, current)).catch(() => {
       if (current()) list.textContent = 'Could not load sightings.';
     });
   }
@@ -324,7 +334,7 @@ export default function tileView(view, [xs, ys], home = false) {
     err.textContent = '';
     try {
       if (!(await ensureExplorer()) || !alive) return;
-      const r = await api('/creatures', { method: 'POST', body: { x, y, ...mark, name: name.value } });
+      const r = await api('/creatures', { method: 'POST', body: { x, y, zoom: path, ...mark, name: name.value } });
       if (alive) { go('/c/' + r.id); toast('Added to the bestiary'); }
     } catch (ex) {
       err.replaceChildren(ex.message);
@@ -334,12 +344,12 @@ export default function tileView(view, [xs, ys], home = false) {
     }
   }
 
-  async function load(path, current) {
-    const r = await api(path);
+  async function load(url, current) {
+    const r = await api(url);
     if (!current()) return;
     creatures = r.creatures;
     paint();
-    if (r.explored) explored.textContent = 'First explored ' +
+    if (!path && r.explored) explored.textContent = 'First explored ' +
       (r.explored.first_by ? 'by ' + r.explored.first_by + ' ' : '') + 'on ' + date(r.explored.first_at);
     list.replaceChildren(h('h2', {}, 'Sightings', h('small', {}, ' / ' + creatures.length)),
       creatures.length ? h('ul', { class: 'found' }, creatures.map(c => h('li', {},

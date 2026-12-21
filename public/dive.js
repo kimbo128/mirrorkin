@@ -1,62 +1,21 @@
-import { deeper } from './depth.js';
+import { camera } from './zoom-camera.js';
+import { deeper, focus, tilePath } from './depth.js';
 import { tile } from './painter.js';
 
 const size = 640;
+const margin = 192;
+// Render beyond the target cell. Its neighbours are visible during flight.
+const detail = (x, y, path) => tile(x, y, size + 2*margin, path, margin);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
-// Project the same patch on both sides of a level boundary. A soft mask
-// reveals the new detail from the inside out as its footprint grows.
-function project(g, parent, child, { u, v }, t) {
-  const scale = 5 ** t;
-  const side = size * scale / 5;
-  const x = size * (u - .1) * (5 - scale) / 4;
-  const y = size * (v - .1) * (5 - scale) / 4;
-  g.clearRect(0, 0, size, size);
-  // Reflect the edges beyond the detail so the expanding mask never
-  // exposes the square boundary, including when diving into a corner.
-  const reveal = Math.max(0, (t - .6) / .4);
-  g.save();
-  g.translate(x, y);
-  const reach = reveal > 0 ? 1 : 0;
-  for (let i = -reach; i <= reach; i++) {
-    for (let j = -reach; j <= reach; j++) {
-      g.save();
-      g.translate(i === 1 ? 2 * side : 0, j === 1 ? 2 * side : 0);
-      g.scale(i ? -1 : 1, j ? -1 : 1);
-      g.drawImage(child, 0, 0, side, side);
-      g.restore();
-    }
-  }
-  g.restore();
-  const cx = x + side / 2, cy = y + side / 2;
-  const mask = g.createRadialGradient(cx, cy, 0, cx, cy, side * (.5 + reveal * .44));
-  mask.addColorStop(0, '#000');
-  mask.addColorStop(.55 + .23 * reveal, '#000');
-  mask.addColorStop(1, 'transparent');
-  g.globalCompositeOperation = 'destination-in';
-  g.globalAlpha = Math.min(1, t * 5);
-  g.fillStyle = mask;
-  g.fillRect(0, 0, size, size);
-  g.globalCompositeOperation = 'destination-over';
-  g.globalAlpha = 1;
-  g.drawImage(parent, x - (u - .1) * size * scale, y - (v - .1) * size * scale, size * scale, size * scale);
-  g.globalCompositeOperation = 'source-over';
-}
-
 export function dive({ image, ink, back, forward, auto, depth, locked, onMotion, change, initial }) {
-  const saved = history.state?.trail;
-  const trail = saved?.at(-1)?.x === initial.x && saved.at(-1).y === initial.y ? saved : [initial];
-  const film = document.createElement('canvas');
-  film.width = film.height = size;
-  film.className = 'film';
-  film.hidden = true;
-  ink.after(film);
-  const g = film.getContext('2d');
+  const { x, y } = initial;
+  let path = initial.path, film;
   let finishSoon = false;
   let moving = false, playing = false, stopped = false, frame, queued;
   function status() {
-    depth.textContent = 'Depth ' + (trail.length - 1);
-    back.disabled = trail.length === 1 && !moving;
+    depth.textContent = 'Depth ' + path.length;
+    back.disabled = !path && !moving;
     auto.textContent = playing ? 'Ⅱ Pause' : '▶ Auto';
     auto.setAttribute('aria-pressed', String(playing));
   }
@@ -70,44 +29,66 @@ export function dive({ image, ink, back, forward, auto, depth, locked, onMotion,
     if (locked() || stopped) return;
     if (moving) { queued = [dir, u, v]; return; }
     const origin = location.href;
-    const current = trail.at(-1);
-    const target = dir < 0 ? trail.at(-2) : deeper(current.x, current.y, u, v);
-    if (!target) return;
+    if (dir < 0 && !path) return;
+    const target = dir < 0 ? path.slice(0, -1) : deeper(path, u, v);
+    const cell = focus((dir > 0 ? target : path).at(-1));
     moving = true;
     onMotion(true);
     finishSoon = false;
     status();
-    const src = await tile(target.x, target.y, size);
+    const animate = !reduced.matches || playing;
+    const duration = !animate ? 0 : playing ? 2200 : 760;
+    let t = 0;
+    // Start the camera on the existing samples while the worker refines
+    // them. Ease towards the first third if rendering takes longer.
+    if (animate && dir > 0) {
+      const began = performance.now();
+      image.style.transformOrigin = (cell.i*25) + '% ' + (cell.j*25) + '%';
+      function approach(now) {
+        const dt = Math.max(0, now - began) / duration;
+        t = .34 * (1 - Math.exp(-dt/.34));
+        image.style.transform = 'scale(' + 5 ** t + ')';
+        frame = requestAnimationFrame(approach);
+      }
+      frame = requestAnimationFrame(approach);
+    }
+    const [src, reverse] = await Promise.all([
+      dir > 0 && animate ? detail(x, y, target) : tile(x, y, size, target),
+      dir < 0 && animate ? detail(x, y, path) : null
+    ]);
     if (stopped) return;
+    cancelAnimationFrame(frame);
+    image.style.removeProperty('transform');
+    image.style.removeProperty('transform-origin');
     if (dir > 0 && playing) {
-      const next = deeper(target.x, target.y);
-      tile(next.x, next.y, size);
+      detail(x, y, deeper(target));
+    }
+    if (animate) {
+      film ??= camera(ink, size, margin);
+      if (dir > 0) film.set(image, src, cell);
+      else film.set(src, reverse, cell);
     }
     const start = performance.now();
-    let previous = start, t = 0;
-    const duration = reduced.matches && !playing ? 0 : playing ? 2200 : 760;
+    let previous = start;
     function tick(now) {
       const elapsed = Math.max(0, now - previous);
       previous = now;
       t = duration ? Math.min(1, t + elapsed / (finishSoon ? 300 : duration)) : 1;
       if (t < 1) {
-        film.hidden = false;
-        if (dir > 0) project(g, image, src, target, t);
-        else project(g, src, image, current, 1 - t);
+        film.draw(dir > 0 ? t : 1-t);
         frame = requestAnimationFrame(tick);
         return;
       }
       if (location.href !== origin) return;
-      if (dir > 0) trail.push(target);
-      else trail.pop();
-      film.hidden = true;
+      path = target;
+      film?.hide();
       moving = false;
       onMotion(false);
-      const next = queued?.[0] < 0 && trail.length === 1 ? null : queued || (playing && [1]);
+      const next = queued?.[0] < 0 && !path ? null : queued || (playing && [1]);
       queued = null;
       status();
-      history.replaceState({ ...history.state, trail }, '', '/t/' + target.x + '/' + target.y);
-      change(target, src, !!next);
+      history.replaceState(history.state, '', tilePath(x, y, path));
+      change(target, src, !!next, dir > 0 && animate ? margin : 0);
       if (next) step(...next);
     }
     tick(start);
@@ -125,7 +106,7 @@ export function dive({ image, ink, back, forward, auto, depth, locked, onMotion,
   let wheel = 0, last = 0;
   ink.addEventListener('wheel', e => {
     if (locked() || ink.closest('.questing') || !e.deltaY) return;
-    if (e.deltaY > 0 && trail.length === 1 && !moving) return;
+    if (e.deltaY > 0 && !path && !moving) return;
     e.preventDefault();
     if (e.timeStamp - last > 180) wheel = 0;
     last = e.timeStamp;
@@ -142,5 +123,5 @@ export function dive({ image, ink, back, forward, auto, depth, locked, onMotion,
     e.preventDefault();
   });
   status();
-  return { manual, pause, moving: () => moving, destroy() { stopped = true; cancelAnimationFrame(frame); } };
+  return { manual, pause, moving: () => moving, destroy() { stopped = true; cancelAnimationFrame(frame); film?.dispose(); } };
 }

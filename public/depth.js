@@ -1,21 +1,31 @@
-import { tileInfo } from './mk1.js';
+// Each letter is one base-five digit per axis. Keep the digits rather than
+// rounding the viewport to one floating-point offset at extreme magnification.
+export function validZoom(path) {
+  return typeof path === 'string' && /^[A-Y]*$/.test(path);
+}
 
-// Each of 25 focal points opens a repeatable path through one realm.
-// Keep this separate from MK1 so existing portraits never change.
-export function deeper(x, y, u = .5, v = .5) {
-  const cell = f => Math.min(4, Math.max(0, Math.floor(f * 5)));
-  const i = cell(u), j = cell(v);
-  const { seed, realm } = tileInfo(x, y);
-  let state = seed ^ Math.imul(i + 5 * j + 1, 0x9e3779b9);
-  let other = y ^ Math.imul(x, 0x85ebca6b);
-  function next() {
-    state = Math.imul(state, 1664525) + 1013904223 | 0;
-    return state;
+export function deeper(path, u = .5, v = .5) {
+  const cell = n => Math.max(0, Math.min(4, Math.floor(n * 5)));
+  return path + String.fromCharCode(65 + cell(u) + cell(v) * 5);
+}
+
+export function focus(letter) {
+  const digit = letter.charCodeAt(0) - 65;
+  return { i: digit % 5, j: Math.floor(digit / 5) };
+}
+
+export function tilePath(x, y, zoom = '') {
+  return '/t/' + x + '/' + y + (zoom ? '?d=' + zoom : '');
+}
+
+// Map a mark in a sub-window back onto its atlas tile.
+export function onAtlas(c) {
+  let { cx, cy, r } = c;
+  for (let k = (c.zoom || '').length - 1; k >= 0; k--) {
+    const { i, j } = focus(c.zoom[k]);
+    cx = (cx + i) / 5;
+    cy = (cy + j) / 5;
+    r /= 5;
   }
-  for (;;) {
-    other = Math.imul(other ^ other >>> 16, 0x7feb352d) + 1 | 0;
-    const a = next(), b = next() ^ other;
-    if ((a !== x || b !== y) && tileInfo(a, b).realm === realm)
-      return { x: a, y: b, u: (i + .5) / 5, v: (j + .5) / 5 };
-  }
+  return { ...c, cx, cy, r };
 }

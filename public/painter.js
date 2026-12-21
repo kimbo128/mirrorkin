@@ -45,11 +45,11 @@ function pump() {
     const w = idle.pop();
     const id = nextId++;
     running.set(id, job);
-    w.postMessage({ id, x: job.x, y: job.y, size: job.size });
+    w.postMessage({ id, x: job.x, y: job.y, size: job.size, zoom: job.zoom, margin: job.margin });
   }
 }
 
-const keyOf = (x, y, size) => `${x},${y},${size}`;
+const keyOf = (x, y, size, zoom = '') => `${zoom}:${x},${y},${size}`;
 
 /** Cached canvas or null; starts rendering if needed. Listeners hear when it is ready. */
 export function peek(x, y, size) {
@@ -75,14 +75,14 @@ export function peek(x, y, size) {
 }
 
 /** Promise of a rendered tile, ahead of everything queued. */
-export function tile(x, y, size) {
-  const key = keyOf(x, y, size);
+export function tile(x, y, size, zoom = '', margin = 0) {
+  const key = keyOf(x, y, size, margin ? margin + ':' + zoom : zoom);
   const c = cache.get(key);
   if (c) return Promise.resolve(c);
   return new Promise((resolve) => {
     let job = jobs.get(key);
     if (!job) {
-      job = { key, x, y, size, resolve: [] };
+      job = { key, x, y, size, zoom, margin, resolve: [] };
       jobs.set(key, job);
     } else {
       const i = queue.indexOf(job);

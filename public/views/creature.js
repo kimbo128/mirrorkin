@@ -1,3 +1,4 @@
+import { tilePath as linkToTile } from '../depth.js';
 import { pinButton } from '../quest.js';
 import { proofButton } from '../proof.js';
 import { fieldNote } from '../lore.js';
@@ -31,7 +32,7 @@ export default function creatureView(view, [id]) {
       reveal.setAttribute('aria-pressed', String(open));
       reveal.textContent = open ? 'Show portrait' : 'Show spot';
     } }, 'Show spot');
-    tile(c.x, c.y, 1536).then(img => {
+    tile(c.x, c.y, 1536, c.zoom).then(img => {
       const g = source.getContext('2d');
       g.drawImage(img, 0, 0, 768, 768);
       g.beginPath();
@@ -40,11 +41,11 @@ export default function creatureView(view, [id]) {
       g.rect(0, 0, 768, 768);
       g.fillStyle = '#040006aa'; g.fill('evenodd');
     });
-    const tilePath = `/t/${c.x}/${c.y}`;
+    const tilePath = linkToTile(c.x, c.y, c.zoom);
     wrap.replaceChildren(
       h('div', { class: 'crumbs' }, atlasLink(c.x, c.y),
         h('a', { href: tilePath, 'data-nav': true }, tileInfo(c.x, c.y).realmName),
-        h('span', { class: 'addr' }, address(c.x, c.y))),
+        h('span', { class: 'addr' }, address(c.x, c.y, c.zoom))),
       h('div', { class: 'tilepage dossier' },
         h('div', {}, frame, h('div', { class: 'tile-tools' }, reveal, h('button', { class: 'btn ghost', onclick: share }, 'Share ↗'), proofButton(() => c))),
         h('div', { class: 'record' },

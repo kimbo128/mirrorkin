@@ -473,7 +473,7 @@ nav a, .identity, .btn { font-weight: 800; }
 .dive-tools .primary { flex: 1; font: 23px var(--display); }
 .dive-tools button:last-child { min-width: 108px; }
 .notes { padding-top: 18px; min-width: 0; }
-.notes .mono { color: #ad9dc9; font-size: 12px; }
+.notes .mono { white-space: nowrap; overflow: auto; color: #ad9dc9; font-size: 12px; }
 .modes .btn { padding: 0 12px; font-size: 14px; }
 .notes h2 { margin: 0 0 5px; }
 .notes p { margin: 0 0 3px; }
