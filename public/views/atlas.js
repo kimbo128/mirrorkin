@@ -46,7 +46,7 @@ export default function atlas(view) {
   view.append(h('div',{class:'survey'},scope,h('aside',{},
     h('div',{class:'selection'},h('div',{},h('div',{class:'kicker'},'Field atlas'),title,locate),inspect),
     h('form',{class:'search',onsubmit:search},input,btn('Go',undefined,'Go to address')),regions,
-    local,h('div',{class:'recentBlock'},h('h2',{},'Latest records'),recent),
+    local,h('div',{class:'recentBlock'},h('h2',{},'Latest records'),h('p',{class:'small mu'},'Each find is registered once. Select a name for its record or Locate to see it on the map.'),recent),
     h('a',{href:'/api/export.json',download:'mirrorkin.json',class:'download'},'Download catalogue · JSON ↓'))));
   function search(e) {
     e.preventDefault();
@@ -63,6 +63,7 @@ export default function atlas(view) {
     scale=density ? 64 : innerWidth<750 ? 166 : 274;
     hover=null;
     changed(); persist();
+    view.querySelector('aside').scrollTop=0;
     cv.focus({preventScroll:true});
   }
   function layer(next) {
@@ -208,7 +209,7 @@ export default function atlas(view) {
         hits.push({sx:u,sy:v,r,c});
       }
     }
-    const value=unavailable?'Records unavailable':truncated?'Partial data · zoom in':loaded?count+' records  /  '+opened+' opened':'Loading records…';
+    const value=unavailable?'Records unavailable':truncated?'Partial data · zoom in':loaded?count+(count===1?' record  /  ':' records  /  ')+opened+' opened':'Loading records…';
     if(readout.textContent!==value) readout.textContent=value;
   }
   function circle(u,v,r,colour,fill=false,width=1) {
@@ -299,7 +300,7 @@ export default function atlas(view) {
     if(disposed) return;
     recent.replaceChildren(...fresh.slice(0,4).map(c=>h('div',{},
       h('a',{href:'/c/'+c.id,'data-nav':true},creatureCanvas(c,90),h('span',{},c.name,h('small',{},accession(c.id)))),
-      btn('⌖',()=>jump(c.x,c.y),'Locate '+c.name))));
+      btn('Locate',()=>jump(c.x,c.y),'Locate '+c.name))));
   }).catch(()=>{recent.textContent='Catalogue unavailable';});
   return ()=>{lastArea={marks,visited,truncated,url:lastURL}; disposed=true; observer.disconnect(); off(); clearTimeout(timer);cancelAnimationFrame(raf);prune(()=>false);};
 }

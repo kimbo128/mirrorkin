@@ -37,7 +37,7 @@ export default function catalogue(view) {
       fields.add(c.x+','+c.y);
       bins[Math.min(9,Math.floor(Math.abs(c.rootU-.5)*20))]++;
     }
-    summary.textContent=fmt(filtered.length)+' records in '+fmt(fields.size)+' fields · One number per registered find.';
+    summary.textContent=fmt(filtered.length)+(filtered.length===1?' record in ':' records in ')+fmt(fields.size)+(fields.size===1?' field':' fields')+' · One number per registered find.';
     const max=Math.max(1,...bins);
     chart.hidden=!filtered.length;
     chart.replaceChildren(h('h2',{},'Distance from the mirror axis'),
