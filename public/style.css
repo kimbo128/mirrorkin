@@ -449,10 +449,12 @@ nav a, .identity, .btn { font-weight: 800; }
 
 .game {
   display: grid; width: min(94%, 1100px); margin: auto; min-height: calc(100svh - var(--bar));
+  /* Keep the board’s extra height out of the title row as sightings load. */
+  grid-template-rows: max-content 1fr;
   grid-template-columns: minmax(330px, 410px) minmax(0, min(55vw, max(440px, 100svh - 236px)));
   gap: 0 clamp(28px, 6vw, 100px); padding-block: 24px 32px; justify-content: center; align-content: start;
 }
-.invitation { align-self: end; }
+.invitation { align-self: start; }
 .invitation img { width: min(95%, 40svh); height: auto; margin: -18px 0 -20px; transform: rotate(-6deg); }
 .invitation h1 { font-size: clamp(62px, min(7vw, 10svh), 100px); line-height: .86; transform: rotate(-4deg); text-shadow: 0 6px #090513; }
 .invitation em { display: block; color: var(--ac); font-style: normal; }
@@ -464,7 +466,7 @@ nav a, .identity, .btn { font-weight: 800; }
 .realm { justify-content: space-between; margin: 0 0 15px; }
 .realm strong { font: 22px var(--display); }
 .realm a { text-decoration: none; color: #cdb4ff; }
-.depth { background: #392954; border-radius: 20px; padding: 3px 14px; font-weight: 900; color: #d8c6ff; }
+.depth { text-align: center; min-width: 5.6em; font-variant-numeric: tabular-nums; background: #392954; border-radius: 20px; padding: 3px 14px; font-weight: 900; color: #d8c6ff; }
 .dive-tools { margin-top: 20px; }
 .dive-tools .btn { min-height: 50px; font-size: 18px; }
 .dive-tools button:first-child { font-size: 26px; }
@@ -473,7 +475,7 @@ nav a, .identity, .btn { font-weight: 800; }
 .notes { padding-top: 18px; min-width: 0; }
 .notes .mono { color: #ad9dc9; font-size: 12px; }
 .modes .btn { padding: 0 12px; font-size: 14px; }
-.notes h2 { margin: 20px 0 5px; }
+.notes h2 { margin: 0 0 5px; }
 .notes p { margin: 0 0 3px; }
 .game:has(.editor:not([hidden])) .modes { display: none; }
 .game:has(.editor:not([hidden])) .dive-tools { display: flex !important; visibility: hidden; }
@@ -490,7 +492,7 @@ nav a, .identity, .btn { font-weight: 800; }
   .invitation p { font-size: 14px; line-height: 1.25; margin: 0; }
   .realm strong { font-size: 18px; }
   .realm { font-size: 14px; gap: 5px; }
-  .depth { padding: 3px 9px; }
+  .depth { padding: 3px 6px; min-width: 5.2em; }
   .dive-tools .btn { padding: 0 9px; }
   .dive-tools .primary { font-size: min(5vw, 22px); }
   .dive-tools button:last-child { min-width: 86px; font-size: 16px; }
@@ -533,7 +535,7 @@ nav a, .identity, .btn { font-weight: 800; }
 .mission small { color: var(--tint); font-weight: 800; }
 .diary { color: #d2b9ff; font-size: 14px; }
 .realm strong { color: var(--tint); }
-.address-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.address-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
 .address-row .proof { border: 0; background: none; color: #d9c6ff; font-size: 13px; box-shadow: none; padding: 0; }
 .tile-tools { flex-wrap: wrap; }
 .quote, .finale { color: #dfcfff; border-left: 3px solid #9462e8; padding-left: 14px; }
@@ -570,7 +572,6 @@ nav a, .identity, .btn { font-weight: 800; }
   .challenge { order: 1; }
   .questing .stage { width: 100%; }
   .notes .found { max-height: 145px; overflow: auto; }
-  .notes h2 { margin-top: 14px; }
   .notes .below:empty { display: none; }
 }
 @media(max-width:920px) { #journal { font-size: clamp(12px,3.6vw,15px); } }
@@ -593,11 +594,17 @@ nav a, .identity, .btn { font-weight: 800; }
   .challenge p { font-size: 14px; min-height: 3.9em; }
   .questing { justify-content: flex-start; }
   .editor { padding-bottom: 14px; }
+  .editor .adjust { margin: 0 0 6px; }
+  .editor .adjust small, .editor label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .editor .size-controls { margin: 0; }
+  .editor .adjust canvas { max-width: 66px; justify-self: center; }
+  .notes:has(.editor:not([hidden])) { padding-top: 12px; }
   .editor .err:empty { display: none; }
-  .editor .row { margin-top: 12px; }
+  .editor .row { margin-top: 6px; }
 }
 @media(max-height:700px) and (max-width:880px) {
   .game { max-width: min(90vw, max(246px, 44svh)); }
+  .realm strong { font-size: 16px; }
   .invitation img, .invitation h1, .invitation p { display: none; }
   .invitation { display: block; }
   .request { margin: 0; }
@@ -615,6 +622,7 @@ nav a, .identity, .btn { font-weight: 800; }
   .game .realm { font-size: 12px; }
   .game .realm strong { font-size: 14px; }
   .game .dive-tools { gap: 5px; }
+  .game .dive-tools button:last-child { flex: 0 0 74px; }
   .game .dive-tools .btn { font-size: 14px; padding: 0 4px; min-width: 40px; }
   .game.questing .board { display: contents; }
   .questing .stage { grid-area: 1/2/3/3; width: min(100%,100svh - 84px); }
@@ -634,13 +642,12 @@ nav a, .identity, .btn { font-weight: 800; }
 }
 
 @media(min-width:881px) {
+  html:has(.game) { scrollbar-gutter: stable; }
   .game { align-content: start; padding-top: max(24px,(100svh - 55vw - 204px) / 2); }
   .game:not(.questing) .board { position: sticky; top: calc(var(--bar) + 14px); }
   .game .invitation { margin-top: 10px; }
 }
 @media(max-width:880px) and (max-height:700px) {
-  .adjust small, .editor label { display: none; }
-  .adjust { margin: 0 0 6px; }
   .notes:has(.editor:not([hidden])) { padding-top: 10px; }
   .editor .row { margin-top: 6px; flex-wrap: nowrap; gap: 6px; }
   .editor .btn { font-size: 14px; padding-inline: 8px; }
@@ -649,6 +656,18 @@ nav a, .identity, .btn { font-weight: 800; }
   .dive-tools .primary { padding: 0 5px; }
 }
 
+@media(max-width:880px) and (max-height:700px) and (orientation:portrait) {
+  /* Reuse the quest button's space so the picture stays under the finger. */
+  .game { position: relative; padding-top: 4px; }
+  .game .invitation { margin-bottom: 6px; }
+  .game .editor .adjust { position: absolute; inset: 4px 0 auto; grid-template-columns: 44px 1fr; margin: 0; gap: 10px; }
+  .game .editor .size-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .game .editor .adjust canvas { width: 40px; }
+  .game .editor .size-controls { gap: 5px; }
+  .game .editor .size-controls .btn { min-height: 40px; }
+  .game .realm { margin-bottom: 10px; }
+  .game .editor input { min-height: 40px; }
+}
 .game:not(.questing) .quest-title, .questing .hunt-title { display: none; }
 .questing .quest-title em { color: var(--tint); }
 

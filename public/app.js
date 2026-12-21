@@ -213,7 +213,7 @@ export function go(path) {
 }
 
 function transition() {
-  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if ((location.pathname === '/' && document.querySelector('.game')) || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
     show();
     return;
   }

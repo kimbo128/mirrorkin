@@ -79,13 +79,14 @@ export default function tileView(view, [xs, ys], home = false) {
   const depth = h('span', { class: 'depth' });
   const tools = h('div', { class: 'dive-tools' }, back, forward, auto);
   const coords = h('span', { class: 'mono' }, address(x, y));
+  const addressRow = h('div', { class: 'address-row' }, coords, proofButton(() => ({ x, y })));
   const locationBar = h('div', { class: 'realm' }, atlasLink(x, y), h('strong', {}, info.realmName), depth);
   const game = h('div', { class: 'game' }, intro,
     h('div', { class: 'board' }, locationBar, stage, tools),
     h('section', { class: 'notes' }, editor,
       h('div', { class: 'modes' }, inspect, mirror,
         h('button', { class: 'btn', onclick: () => { if (!zoom.moving()) start(.5, .5); } }, 'Mark centre')),
-      list, explored, h('div', { class: 'address-row' }, coords, proofButton(() => ({ x, y })))));
+      addressRow, list, explored));
   view.append(game);
   const hunt = quest({ image, ink, stage, game, mirror, realm: info.realm,
     seed: () => tileInfo(x, y).seed,
@@ -200,7 +201,7 @@ export default function tileView(view, [xs, ys], home = false) {
     editor.hidden = false;
     tools.hidden = true;
     stage.classList.add('marking');
-    list.hidden = explored.hidden = true;
+    addressRow.hidden = list.hidden = explored.hidden = true;
     stage.classList.remove('open');
     mirror.setAttribute('aria-pressed', 'false');
     err.textContent = '';
@@ -213,7 +214,7 @@ export default function tileView(view, [xs, ys], home = false) {
     editor.hidden = true;
     tools.hidden = false;
     stage.classList.remove('marking');
-    list.hidden = explored.hidden = false;
+    addressRow.hidden = list.hidden = explored.hidden = false;
     name.value = '';
     paint();
   }
@@ -293,11 +294,6 @@ export default function tileView(view, [xs, ys], home = false) {
   });
   ink.addEventListener('pointerup', e => {
     if (!e.isPrimary) return;
-    if (drag?.mode === 'create' && matchMedia('(max-width: 880px)').matches) {
-      const top = stage.getBoundingClientRect().top - document.querySelector('.bar').offsetHeight - 8;
-      const overflow = editor.getBoundingClientRect().bottom - innerHeight + 8;
-      window.scrollBy(0, Math.max(0, Math.min(top, overflow)));
-    }
     if (drag?.hit) go('/c/' + drag.hit.id);
     drag = null;
   });
