@@ -3,16 +3,18 @@
 Stand: 21.12.2026. Dieses Dokument enthält alles, was du brauchst, um an Mirrorkin weiterzuarbeiten.
 
 **Design-Branch `worktree-design` in PR #2 auf Basis von PR #1** – Abschnitt 8 beschreibt den ursprünglichen Stand vor dem Redesign.
-Die Startseite ist das Spiel. Die Libelle in public/imp.webp ist eine statische Imagegen-Illustration. Lilita One und Nunito liegen samt Lizenzen in public/fonts/. Es gibt keine neuen Laufzeitabhängigkeiten.
-Die Jagd beginnt bei (10, −5). Die MK1-Bilder bleiben unverändert. Ab der ersten Zoomstufe verfeinert public/mk2.js den gewählten Ausschnitt rekursiv. public/depth.js kodiert die Zellen als A bis Y im URL-Parameter d. M ist die Mitte. public/zoom-camera.js zeichnet die Bewegung mit WebGL2 oder Canvas 2D. Die Pixel für Funde und JSON entstehen weiterhin im Worker. Die vorhandene Textspalte creatures.gen enthält MK1 oder MK2 mit Doppelpunkt und Pfad. Die API liefert gen und zoom getrennt. Wheel, Pinch, +/− und Auto führen durch die Ebenen. Die Leertaste schaltet Auto um, wenn das Bild fokussiert ist.
-Der Atlas unter /atlas zeigt im Detail Bilder der zentralen Region und farbige Punkte für andere Regionen. Weiteres Hineinzoomen öffnet die Jagd.
-Origin springt zu (0, 0). Die Hilfe enthält die Statistiken. Koordinatensuche, Zwei-Finger-Zoom und Tastatur sind verfügbar.
+Die Startseite öffnet jetzt den Atlas mit festem Koordinatenraster. DM Sans und Instrument Serif sind lokal eingebunden. Die URL speichert Feld, Skalierung, Versatz und Ebene. Distribution zeigt Erstöffnungen und Fundzahlen. Escape oder Herauszoomen am Ursprung des Feldes führt zurück. /top ist der Katalog mit lokal gespeicherten Funden und einem Histogramm des Abstands zur Spiegelachse. Die Aktivitäten sind nur noch über Methods zugänglich. Memory Chase ist aus dem Atlas entfernt.
+
+public/observation.js vergleicht Markierungen auf demselben Feld einschliesslich Spiegelung und Zoomwechsel. Der Server sperrt die Feldzeile in einer Transaktion vor dem Vergleich. Bestandsdaten bleiben unverändert. Die Kennung MK-000001 entspricht der bisherigen Datenbank-ID 1. Gleiche Formen in anderen Feldern werden nicht erkannt. /api/export.json enthält zusätzlich Region, Tiefe und projizierte Feldkoordinaten. Für genaue Auswertungen den Pfad und cx, cy, r verwenden. Die Dichte hängt auch vom Suchverhalten ab.
+
+MK1 und MK2 sind unverändert. Pro Zoomstufe wählt d eine Zelle A bis Y, M ist die Mitte. Die Detailansicht zeigt MK1 mit 2304 px und MK2 mit 1536 px als Quelle. PNG enthält den dargestellten Ausschnitt mit optionalem lokalem Kontrast. JSON und verify.mjs prüfen weiterhin die unveränderte 1536-px-Quelle eines Fundes.
+
 Alte Links mit x, y oder z öffnen weiterhin den Atlas. MK1 hat mit Zustimmung des Inhabers vor dem Launch eine neue Schattierung erhalten.
 Das Feld und die Adressen bleiben gleich. Acht Referenzbilder decken alle vier Regionen ab. Vor dem Railway-Upload
 waren öffentlich null Wesen eingetragen. Die lokalen Testfunde stammen noch aus der früheren Darstellung.
 Inzwischen gibt es öffentliche Funde. MK1 bleibt eingefroren. Deployments erfolgen direkt aus worktree-design.
 
-### Atlas und Memory Chase
+### Historischer Stand vor dem Feldatlas – Atlas und Memory Chase
 
 Über den Ausreisser auf der Karte starten vier Gedächtnisrunden. public/trails.js wählt vier echte Adressen der Region und eine Sprungfolge. public/chase.js steuert Wiedergabe und Eingabe. Taste 1 bis 4 oder Tippen wiederholt die Route. Optionale Klänge entstehen über Web Audio. Vier eigene SVG-Figuren erscheinen nach und nach im Journal. Die Abzeichen bleiben in mk-stray-0 bis mk-stray-3 im Browser. Das Spiel schreibt keine Funde auf den Server.
 

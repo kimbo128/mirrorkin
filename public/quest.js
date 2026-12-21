@@ -1,5 +1,3 @@
-import { sprite, caught } from './chase.js';
-import { strays } from './trails.js';
 import { h, realmCoords, go, api, creatureCanvas } from './app.js';
 import { REALMS } from './mk1.js';
 import { realms, findPatch, matchDistance } from './lore.js';
@@ -21,7 +19,7 @@ const link = i => '/t/' + realmCoords[i].join('/') + '?quest=1';
 const total = counts => counts.filter(n => n === 3).length;
 const finale = 'Pip lands on the glass. A second Pip lands upside down. “I missed you,” they say together. Then one sticks out her tongue. The other one doesn’t.';
 
-function pins() {
+export function pins() {
   try {
     return JSON.parse(localStorage.getItem('mk-pins') || '[]').filter(Number.isSafeInteger);
   } catch { return []; }
@@ -36,7 +34,7 @@ export function pinButton(id) {
   function refresh() {
     const pinned = pins().includes(id);
     button.setAttribute('aria-pressed', String(pinned));
-    button.textContent = pinned ? '★ In journal' : '☆ Keep in journal';
+    button.textContent = pinned ? 'Saved' : 'Save locally';
   }
   refresh();
   return button;
@@ -57,7 +55,7 @@ function collection(book) {
     more.hidden = !ids.length;
   }
   const section = h('section', {}, h('h3', {}, 'Saved finds · ' + ids.length),
-    !ids.length && h('p', { class: 'mu' }, 'Open a creature and tap “Keep in journal” to save it here.'), list, more);
+    !ids.length && h('p', { class: 'mu' }, 'Open a creature and tap “Save locally” to save it here.'), list, more);
   load();
   return section;
 }
@@ -68,10 +66,6 @@ export function journal() {
   const book = h('dialog', { class: 'journal', 'aria-label': 'Pip’s journal' });
   book.append(h('div', { class: 'dialog-head' }, h('h2', {}, 'Pip’s journal'),
     h('button', { class: 'btn', 'aria-label': 'Close journal', onclick: () => book.close() }, '×')),
-    h('div', { class: 'strays' }, strays.map(([name, fact], i) =>
-      h('a', { href: '/atlas?x=' + realmCoords[i][0] + '&y=' + realmCoords[i][1], 'data-nav': true,
-        title: caught(i) ? fact : 'Catch in ' + REALMS[i].name, onclick: () => book.close(),
-        class: caught(i) ? 'collected' : 'missing' }, sprite(i), name))),
     collection(book),
     h('p', {}, 'I’m Pip. Dragonfly. Excellent pilot. Yesterday I flew into a mirror so hard my reflection broke into four pieces. Now the locals are wearing them.'),
     h('strong', {}, done + ' / 4 pieces recovered'),

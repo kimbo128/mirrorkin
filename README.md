@@ -1,12 +1,13 @@
-# Mirrorkin – The Noise Bestiary
+# Mirrorkin – Field Atlas
 
-An endless world of mirrored noise, and a shared bestiary of the creatures people find in it.
+A shared atlas of human observations in reproducible mirrored noise.
 Live at [mirrorkin.org](https://mirrorkin.org).
 
 - **Atlas:** a map of tiles that never ends. Every tile is computed from its address alone, so `MK1 · 40 · −7` shows the same picture on every device.
 - **Tiles:** only the left half is computed; the right half is its mirror image. Your brain does the rest (pareidolia).
 - **Bestiary:** tap a creature, size the circle, give it a name. The first explorer keeps it.
-- **Battle:** two creatures, pick the more convincing one. Ratings follow the Elo rule.
+- The distribution layer maps opened fields and observations. The catalogue plots distance from the mirror axis. Counts depend on observer selection.
+- Registrations on a tile are serialized. A matching position and radius at a comparable scale, including its reflection, refers to the first MK number. Existing records are retained.
 - **No accounts:** an explorer name plus a secret key, kept in the browser.
 
 Inspired by [Three Body Orbits](https://www.threebodyorbits.com).

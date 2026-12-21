@@ -1,6 +1,6 @@
 import { validZoom } from '../depth.js';
-import { quest, journal } from '../quest.js';
-import { realms } from '../lore.js';
+import { quest } from '../quest.js';
+import { matches, accession } from '../observation.js';
 import { proofButton } from '../proof.js';
 import { dive } from '../dive.js';
 import { h, api, address, date, toast, ensureExplorer, go, cropOf, creatureCanvas, atlasLink, arrive } from '../app.js';
@@ -20,11 +20,11 @@ export default function tileView(view, [xs, ys], home = false) {
   const info = tileInfo(x, y);
   const mirrored = () => /^[CHMRW]*$/.test(path);
   document.title = info.realmName + ' – Mirrorkin';
-  let creatures = [], mark = null, drag = null, alive = true, busy = false;
+  let creatures = [], nearby = [], mark = null, drag = null, alive = true, busy = false;
   const image = h('canvas', { width: SIZE, height: SIZE, 'aria-hidden': true });
   const ink = h('canvas', { class: 'ink', width: SIZE, height: SIZE, tabindex: 0,
     'aria-label': 'Mark a creature. Tap or press Enter to start, arrows to move, plus or minus to resize, Escape to cancel.' });
-  const loading = h('div', { class: 'loading' }, 'Looking into the dark…');
+  const loading = h('div', { class: 'loading' }, 'Rendering field…');
   const stage = h('div', { class: 'stage' }, image, ink,
     h('div', { class: 'seam' }), h('div', { class: 'veil' }, 'This half is a reflection.'), loading);
   const mirror = h('button', { class: 'btn ghost', 'aria-pressed': 'false', onclick: () => {
@@ -35,22 +35,24 @@ export default function tileView(view, [xs, ys], home = false) {
     oninput: () => { if (mark) { mark.r = +radius.value / 100; paint(); } } });
   const name = h('input', { id: 'cName', maxlength: 40, autocomplete: 'off', placeholder: 'Give it a name', required: true });
   const err = h('p', { class: 'err', role: 'alert' });
-  const save = h('button', { class: 'btn primary', type: 'submit' }, 'Save discovery');
+  const save = h('button', { class: 'btn primary', type: 'submit' }, 'Register once');
   const sizeLabel = h('output', { 'aria-label': 'Circle size' });
   const adjust = (amount, label) => h('button', { class: 'btn', type: 'button', 'aria-label': label,
     onclick: () => { if (!busy) { resize(mark.r + amount); paint(); } } }, amount < 0 ? '−' : '+');
   const editor = h('form', { class: 'editor', hidden: true, onsubmit: submit },
     h('div', { class: 'adjust' }, preview, h('div', {},
       h('div', { class: 'size-label' }, 'Circle size', sizeLabel),
-      h('div', { class: 'size-controls' }, adjust(-.01, 'Shrink seal'), radius, adjust(.01, 'Enlarge seal')),
+      h('div', { class: 'size-controls' }, adjust(-.01, 'Shrink circle'), radius, adjust(.01, 'Enlarge circle')),
       h('small', { class: 'mu' }, 'Drag the centre to move. Pull the rim to resize.'))),
     h('label', { for: 'cName' }, 'Creature name'), name, err,
     h('div', { class: 'row' }, save, h('button', { class: 'btn ghost', type: 'button', onclick: cancel }, 'Cancel')));
+  const status = h('div', { class: 'match', role:'status' });
+  editor.prepend(status);
   const intro = h('div', { class: 'invitation' },
-    h('img', { src: '/imp.webp', alt: '', width: 800, height: 533 }),
-    h('h1', { class: 'hunt-title' }, 'Spot the ', h('em', {}, 'Mirrorkin!')),
-    h('h1', { class: 'quest-title' }, 'Find the ', h('em', {}, realms[info.realm].relic.slice(4) + '!')),
-    h('p', {}, 'Tap a creature to name it. Scroll or pinch to dive deeper.'));
+    h('div', { class: 'kicker' }, 'Field observation'),
+    h('h1', {}, info.realmName),
+    h('p', {}, 'Drag a circle around a form to register it. Each find gets one permanent number and first-observer credit.'),
+    h('p', {class:'mu'}, 'Scroll or pinch over a detail to magnify it 5×. Select a ring to open its record.'));
   const list = h('div');
   const explored = h('p', { class: 'mu small below' });
   const lens = h('canvas', { class: 'lens', width: 320, height: 320, 'aria-hidden': true, hidden: true });
@@ -64,10 +66,10 @@ export default function tileView(view, [xs, ys], home = false) {
     if (inspecting) back.disabled = true;
     else zoom.pause();
     inspect.setAttribute('aria-pressed', String(inspecting));
-    inspect.textContent = inspecting ? 'Exit zoom' : 'Inspect';
+    inspect.textContent = inspecting ? 'Close lens' : 'Lens';
     lens.hidden = !inspecting;
     if (inspecting) magnify(.5, .5);
-  } }, 'Inspect');
+  } }, 'Lens');
   function magnify(u, v) {
     const span = SIZE * .20;
     const sx = Math.min(SIZE - span, Math.max(0, u * SIZE - span / 2));
@@ -77,7 +79,7 @@ export default function tileView(view, [xs, ys], home = false) {
     lens.getContext('2d').drawImage(image, sx, sy, span, span, 0, 0, 320, 320);
   }
   const back = h('button', { class: 'btn', 'aria-label': 'Zoom back', title: 'Zoom back' }, '↶');
-  const forward = h('button', { class: 'btn primary' }, 'Dive deeper ↓');
+  const forward = h('button', { class: 'btn primary' }, 'Magnify 5×');
   const auto = h('button', { class: 'btn' });
   const depth = h('span', { class: 'depth' });
   const tools = h('div', { class: 'dive-tools' }, back, forward, auto);
@@ -96,11 +98,8 @@ export default function tileView(view, [xs, ys], home = false) {
     jump: (a, b) => zoom.manual(1, a, b),
     onClose: () => { paint(); settle(false); }
   });
-  const mission = h('div', { class: 'request' }, hunt.card,
-    h('button', { class: 'diary', onclick: journal, 'aria-label': 'Read Pip’s journal' }, 'Journal ↗'));
-  intro.append(mission, h('p', { class: 'aside' }, '“' + realms[info.realm].clue + '”'));
   const questLink = history.state?.quest || new URLSearchParams(location.search).has('quest');
-  const zoom = dive({ initial: { x, y, path }, image, ink, back, forward, auto, depth,
+  const zoom = dive({ initial: { x, y, path }, exit: () => locationBar.firstChild.click(), image, ink, back, forward, auto, depth,
     locked: () => !!mark || !!drag || inspecting || loading.isConnected,
     onMotion: moving => {
       game.classList.toggle('moving', moving);
@@ -111,7 +110,7 @@ export default function tileView(view, [xs, ys], home = false) {
     change(nextPath, src, continuing, margin) {
       path = nextPath;
       coords.textContent = address(x, y, path);
-      creatures = [];
+      creatures = []; nearby = [];
       list.replaceChildren();
       explored.textContent = '';
       show(src, margin);
@@ -179,7 +178,7 @@ export default function tileView(view, [xs, ys], home = false) {
       g.lineWidth = 1.5 * unit;
       g.strokeStyle = '#fff0d9';
       g.stroke();
-      g.fillStyle = '#cbff49';
+      g.fillStyle = '#ffbf70';
       for (const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]) {
         g.beginPath();
         g.arc(c.cx + a * c.r, c.cy + b * c.r, (mark ? 5 : 3) * unit, 0, Math.PI * 2);
@@ -189,7 +188,7 @@ export default function tileView(view, [xs, ys], home = false) {
     if (mark) {
       // A second broken ring makes the draggable seal visible on pale and dark noise.
       g.lineWidth = 1.5 * unit;
-      g.strokeStyle = '#cbff49';
+      g.strokeStyle = '#ffbf70';
       g.setLineDash([unit * 2, unit * 5]);
       g.beginPath();
       g.arc(mark.cx, mark.cy, mark.r + unit * 9, 0, Math.PI * 2);
@@ -197,6 +196,13 @@ export default function tileView(view, [xs, ys], home = false) {
     }
     g.restore();
     if (!mark) return;
+    const twin = nearby.find(c => matches(c,{x,y,zoom:path,...mark}));
+    if (!busy) save.disabled = !!twin;
+    if (status.dataset.id !== String(twin?.id)) {
+      status.dataset.id = String(twin?.id);
+      status.replaceChildren(...(twin ? ['Already recorded · ', h('a',{href:'/c/'+twin.id,'data-nav':true},accession(twin.id)+' ↗')] :
+        ['One record per find · credited to the first observer']));
+    }
     radius.value = mark.r * 100;
     sizeLabel.value = Number((mark.r * 100).toFixed(1)) + '%';
     const [left, top, side] = cropOf(mark);
@@ -310,7 +316,7 @@ export default function tileView(view, [xs, ys], home = false) {
   ink.addEventListener('pointercancel', () => { drag = null; });
   ink.addEventListener('keydown', e => {
     if (busy || zoom.moving() || hunt.active()) return;
-    if (inspecting && e.key === 'Escape') { inspect.click(); return; }
+    if (inspecting && e.key === 'Escape') { e.preventDefault(); inspect.click(); return; }
     const d = e.shiftKey ? .05 : .01;
     if (e.key === 'Enter') { if (mark) name.focus(); else start(.5, .5); }
     else if (!mark) return;
@@ -328,14 +334,14 @@ export default function tileView(view, [xs, ys], home = false) {
 
   async function submit(e) {
     e.preventDefault();
-    if (!mark || busy) return;
+    if (!mark || busy || save.disabled) return;
     if (!name.value.trim()) { err.textContent = 'Give this creature a name first.'; return; }
     busy = save.disabled = radius.disabled = name.disabled = true;
     err.textContent = '';
     try {
       if (!(await ensureExplorer()) || !alive) return;
       const r = await api('/creatures', { method: 'POST', body: { x, y, zoom: path, ...mark, name: name.value } });
-      if (alive) { go('/c/' + r.id); toast('Added to the bestiary'); }
+      if (alive) { go('/c/' + r.id); toast('Registered · ' + accession(r.id)); }
     } catch (ex) {
       err.replaceChildren(ex.message);
       if (ex.data?.id) err.append(' ', h('a', { href: '/c/' + ex.data.id, 'data-nav': true }, 'View creature'));
@@ -347,15 +353,23 @@ export default function tileView(view, [xs, ys], home = false) {
   async function load(url, current) {
     const r = await api(url);
     if (!current()) return;
-    creatures = r.creatures;
+    creatures = r.creatures; nearby = r.nearby || creatures;
     paint();
     if (!path && r.explored) explored.textContent = 'First explored ' +
       (r.explored.first_by ? 'by ' + r.explored.first_by + ' ' : '') + 'on ' + date(r.explored.first_at);
-    list.replaceChildren(h('h2', {}, 'Sightings', h('small', {}, ' / ' + creatures.length)),
+    list.replaceChildren(h('h2', {}, 'Records in this view', h('small', {}, ' / ' + creatures.length)),
       creatures.length ? h('ul', { class: 'found' }, creatures.map(c => h('li', {},
         h('a', { href: '/c/' + c.id, 'data-nav': true }, creatureCanvas(c, 120),
-          h('span', {}, c.name, h('small', {}, 'by ' + c.explorer)), '↗'))))
-        : h('p', { class: 'mu' }, 'No catches yet. Suspicious.'));
+          h('span', {}, c.name, h('small', {}, accession(c.id) + ' · ' + c.explorer)), '↗'))))
+        : h('p', { class: 'mu' }, 'No forms registered at this depth.'));
   }
-  return () => { alive = false; zoom.destroy(); };
+  function escape(e) {
+    if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]') || hunt.active()) return;
+    if (mark) cancel();
+    else if (inspecting) inspect.click();
+    else if (zoom.moving()) zoom.pause();
+    else locationBar.firstChild.click();
+  }
+  addEventListener('keydown', escape);
+  return () => { removeEventListener('keydown', escape); alive = false; zoom.destroy(); };
 }

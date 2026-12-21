@@ -8,7 +8,7 @@ const margin = 192;
 const detail = (x, y, path) => tile(x, y, size + 2*margin, path, margin);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
-export function dive({ image, ink, back, forward, auto, depth, locked, onMotion, change, initial }) {
+export function dive({ image, ink, back, forward, auto, depth, locked, onMotion, change, initial, exit }) {
   const { x, y } = initial;
   let path = initial.path, film;
   let finishSoon = false;
@@ -29,7 +29,7 @@ export function dive({ image, ink, back, forward, auto, depth, locked, onMotion,
     if (locked() || stopped) return;
     if (moving) { queued = [dir, u, v]; return; }
     const origin = location.href;
-    if (dir < 0 && !path) return;
+    if (dir < 0 && !path) return exit();
     const target = dir < 0 ? path.slice(0, -1) : deeper(path, u, v);
     const cell = focus((dir > 0 ? target : path).at(-1));
     moving = true;
@@ -37,7 +37,7 @@ export function dive({ image, ink, back, forward, auto, depth, locked, onMotion,
     finishSoon = false;
     status();
     const animate = !reduced.matches || playing;
-    const duration = !animate ? 0 : playing ? 2200 : 760;
+    const duration = !animate ? 0 : playing ? 2200 : 480;
     let t = 0;
     // Start the camera on the existing samples while the worker refines
     // them. Ease towards the first third if rendering takes longer.
@@ -106,7 +106,7 @@ export function dive({ image, ink, back, forward, auto, depth, locked, onMotion,
   let wheel = 0, last = 0;
   ink.addEventListener('wheel', e => {
     if (locked() || ink.closest('.questing') || !e.deltaY) return;
-    if (e.deltaY > 0 && !path && !moving) return;
+
     e.preventDefault();
     if (e.timeStamp - last > 180) wheel = 0;
     last = e.timeStamp;
