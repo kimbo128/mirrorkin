@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+<defs><linearGradient id="skin" x2=".3" y2="1"><stop stop-color="#8afde2"/><stop offset="1" stop-color="#209fc9"/></linearGradient></defs>
+<g stroke="#170f2d" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+<path d="M39 49Q12 26 6 40Q19 48 12 57Q29 55 23 69L41 66M82 46Q104 26 116 39Q102 45 109 55Q94 54 96 68L81 63" fill="#267594"/>
+<path d="M55 32Q51 2 79 16" fill="none"/><circle cx="82" cy="16" r="9" fill="#efff73"/>
+<path d="M26 57C25 14 89 15 94 52Q98 79 69 83Q81 101 104 83Q85 120 51 99Q26 84 26 57Z" fill="url(#skin)"/>
+<path d="M36 76Q51 93 78 78Q61 99 46 89Z" stroke="none" fill="#fff7d3"/>
+<g fill="#170f2d"><ellipse cx="44" cy="55" rx="10" ry="13"/><ellipse cx="76" cy="55" rx="10" ry="13"/></g>
+<g stroke="none" fill="white"><circle cx="41" cy="51" r="5"/><circle cx="73" cy="51" r="5"/><circle cx="48" cy="60" r="2.5"/><circle cx="80" cy="60" r="2.5"/></g>
+<path d="M31 70l4 -2M85 69l4 -2" stroke="#fa678f"/>
+<path d="M51 69Q60 83 69 69Z" fill="#ff647c"/>
+</g></svg>

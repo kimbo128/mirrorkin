@@ -1,7 +1,27 @@
 # Mirrorkin – Übergabe an das nächste Modell
 
-Stand: 20.12.2026. Dieses Dokument enthält alles, was du brauchst, um an Mirrorkin weiterzuarbeiten.
-Die nächste Aufgabe ist **das Design**. Der Inhaber findet die Seite technisch in Ordnung, das Design aber schwach.
+Stand: 21.12.2026. Dieses Dokument enthält alles, was du brauchst, um an Mirrorkin weiterzuarbeiten.
+
+**Design-Branch `worktree-design` in PR #2 auf Basis von PR #1** – Abschnitt 8 beschreibt den ursprünglichen Stand vor dem Redesign.
+Die Startseite öffnet jetzt den Atlas mit festem Koordinatenraster. DM Sans und Instrument Serif sind lokal eingebunden. Die URL speichert Feld, Skalierung, Versatz und Ebene. Distribution zeigt Erstöffnungen und Fundzahlen. Escape oder Herauszoomen am Ursprung des Feldes führt zurück. /top ist der Katalog mit lokal gespeicherten Funden und einem Histogramm des Abstands zur Spiegelachse. Die Aktivitäten sind nur noch über Methods zugänglich. Memory Chase ist aus dem Atlas entfernt.
+
+public/observation.js vergleicht Markierungen auf demselben Feld einschliesslich Spiegelung und Zoomwechsel. Der Server sperrt die Feldzeile in einer Transaktion vor dem Vergleich. Bestandsdaten bleiben unverändert. Die Kennung MK-000001 entspricht der bisherigen Datenbank-ID 1. Gleiche Formen in anderen Feldern werden nicht erkannt. /api/export.json enthält zusätzlich Region, Tiefe und projizierte Feldkoordinaten. Für genaue Auswertungen den Pfad und cx, cy, r verwenden. Die Dichte hängt auch vom Suchverhalten ab.
+
+MK1 und MK2 sind unverändert. Pro Zoomstufe wählt d eine Zelle A bis Y, M ist die Mitte. Die Detailansicht zeigt MK1 mit 2304 px und MK2 mit 1536 px als Quelle. PNG enthält den dargestellten Ausschnitt mit optionalem lokalem Kontrast. JSON und verify.mjs prüfen weiterhin die unveränderte 1536-px-Quelle eines Fundes.
+
+Alte Links mit x, y oder z öffnen weiterhin den Atlas. MK1 hat mit Zustimmung des Inhabers vor dem Launch eine neue Schattierung erhalten.
+Das Feld und die Adressen bleiben gleich. Acht Referenzbilder decken alle vier Regionen ab. Vor dem Railway-Upload
+waren öffentlich null Wesen eingetragen. Die lokalen Testfunde stammen noch aus der früheren Darstellung.
+Inzwischen gibt es öffentliche Funde. MK1 bleibt eingefroren. Deployments erfolgen direkt aus worktree-design.
+
+### Historischer Stand vor dem Feldatlas – Atlas und Memory Chase
+
+Über den Ausreisser auf der Karte starten vier Gedächtnisrunden. public/trails.js wählt vier echte Adressen der Region und eine Sprungfolge. public/chase.js steuert Wiedergabe und Eingabe. Taste 1 bis 4 oder Tippen wiederholt die Route. Optionale Klänge entstehen über Web Audio. Vier eigene SVG-Figuren erscheinen nach und nach im Journal. Die Abzeichen bleiben in mk-stray-0 bis mk-stray-3 im Browser. Das Spiel schreibt keine Funde auf den Server.
+
+### Pip, Journal und Bildnachweis
+
+Die vier Regionen haben eigene Bewohner. Die Libelle Pip sucht die vier Teile ihres Spiegelbilds. Pro Region führen drei Bildausschnitte durch die Suche. In symmetrischen Ansichten zählen beide Spiegelhälften. public/lore.js enthält die Geschichten und die Auswahl kontrastreicher Ausschnitte. public/quest.js verwaltet das Spiel und das Journal. Fortschritt und gemerkte Fund-IDs bleiben lokal in mk-pip-1 und mk-pins. Die Quest erstellt keine öffentlichen Wesen.
+Auf Kacheln und Fundseiten lädt JSON die Koordinaten mit SHA-256 der vollständigen RGBA-Pixel herunter. public/record.js enthält die gemeinsame Ausschnittsberechnung. node verify.mjs datei.json zeichnet die Quelle unabhängig neu und prüft Prüfsumme und Geometrie. Die Datei ist kein signierter Nachweis der Urheberschaft.
 
 ---
 
@@ -42,8 +62,8 @@ Er dient nur als Referenz und wird nicht mehr verwendet.
 | Live (Test) | https://web-production-31b49053.up.railway.app (deployt mit `railway up` aus dem Worktree) |
 | Railway | Projekt `mirrorkin`, Service `web` (Node) und `Postgres`. Variablen `DATABASE_URL`, `IP_SALT` sind gesetzt. Noch **nicht** mit GitHub verbunden. |
 | Produktiv-DB | leer, es gibt noch keine echten Wesen |
-| mirrorkin.org | bei Railway als Custom Domain eingetragen. Die DNS-Einträge bei Hostinger fehlen noch und brauchen das OK des Inhabers (siehe Abschnitt 10). |
-| Lokale DB | Docker-Container `mirrorkin-pg` (Port 5433), **gestoppt**. Neu starten mit `npm run db`. |
+| mirrorkin.org | Hauptdomain und www bei Railway registriert. Hostinger hat ALIAS für @, CNAME für www und beide TXT-Verifizierungen. MX, SPF und DMARC sind unverändert. |
+| Lokale DB | Docker-Container `mirrorkin-pg` (Port 5433), für die Design-Tests gestartet. Bei Bedarf neu starten mit `npm run db`. |
 
 ## 4. Architektur
 
@@ -54,7 +74,7 @@ in `public/`, die direkt ausgeliefert werden. Es gibt kein Framework und keine B
 public/
   index.html        App-Shell: Kopfleiste mit Navigation, <main id="view">, Toast
   style.css         das ganze Styling (eine Datei, CSS-Variablen in :root)
-  favicon.svg       Logo (gelbes Maskengesicht mit Spiegelachse), auch als <symbol id="mark"> genutzt
+  favicon.svg       Logo (rote Libelle), auch als <symbol id="mark"> genutzt
   mk1.js            DER GENERATOR (siehe Abschnitt 5)
   worker.js         Web Worker: rendert Kacheln mit mk1.js
   painter.js        Worker-Pool (bis 4), Warteschlange, Cache für 900 Kacheln
@@ -62,7 +82,8 @@ public/
   app.js            Router (History API), api(), h()-DOM-Helfer, Toast, Explorer-Identität,
                     creatureCanvas() (Ausschnitt um ein Wesen), creatureCard()
   views/
-    atlas.js        "/": Karte auf <canvas>, Ziehen, Zoom (Rad, +/−, Tasten), Nebel über unerkundeten Kacheln,
+    home.js         "/": Titelseite, Einstieg in Atlas, Zufallskachel und vier Regionen
+    atlas.js        "/atlas": Sternkarte auf <canvas>, Ziehen, Zoom (Rad, Pinch, +/−, Tasten), Halo für besuchte Kacheln,
                     Ringe für Wesen, Stats-Leiste, "Origin", "Random expedition", Sprung zu "x, y"
     tile.js         "/t/:x/:y": Kachel 640px, Wesen antippen und Kreis ziehen, Name, Eintragen,
                     "Reveal the mirror", Liste der Wesen, Nachbar-Pfeile
@@ -103,7 +124,7 @@ prototype/          alter deutscher Prototyp, nur zur Referenz
 - Es gibt vier Regionen („Realms“). Sie werden über Noise im Kachelraster bestimmt, deshalb bilden Nachbarkacheln Inseln:
   `Abyssal Drift` (Tiefsee, türkis), `Stone Reach` (Stein-Relief), `Ember Nebula` (Nebel mit Sternen), `Ink Marsh` (Tinte auf Papier).
   Jede Region macht etwa 25 % aus. Pro Kachel variieren Tönung, Warp und Massstab.
-- Tempo: etwa 5 ms für 128 px und etwa 80 ms für 512 px (Node, ein Kern).
+- Tempo: abhängig von Auflösung und Gerät. Der Atlas verwendet 96, 192 und 384 px je nach Entfernung und Fokus.
 - **Einfrieren:** `test/mk1.test.js` vergleicht SHA-256-Hashes fester Kacheln.
   - **Vor dem Launch**, solange die Produktiv-DB leer ist, darfst du den Look von MK1 noch ändern,
     zum Beispiel Paletten, Stile oder Realms. Danach müssen die Snapshot-Hashes im Test neu gesetzt werden.
@@ -178,7 +199,7 @@ Spielraum:
 - Commit-Identität im Repo: `Artur Markus <29596490+kimbo128@users.noreply.github.com>`. Sie ist lokal gesetzt.
   Mit der privaten Gmail blockt GitHub Pushes.
 - Commit-Nachrichten enden mit `Co-Authored-By: …` (Attribution aus den Systemhinweisen).
-- Schreibende Aktionen bei Hostinger (DNS) und Käufe immer vorher bestätigen lassen.
+- Der Inhaber hat Deployments auf Railway und die Verknüpfung von mirrorkin.org inklusive www freigegeben. Weitere Hostinger-Änderungen und Käufe vorher bestätigen lassen.
 
 ### Befehle
 
@@ -204,13 +225,6 @@ railway up --service web --ci   # Deploy auf Railway (CLI ist als moonwalk einge
 
 1. PR #1 mergen, wenn der Inhaber zustimmt.
 2. Railway-Service `web` mit dem GitHub-Repo verbinden, damit `main` automatisch deployt wird.
-3. DNS bei Hostinger für `mirrorkin.org`, nur mit OK des Inhabers. Aktuelle Zone: `A @ → 2.57.91.91` (Parkseite),
-   `CNAME www → mirrorkin.org`, dazu Mail-Sperren (`MX 0 .`, SPF `-all`, DMARC reject; diese bleiben).
-   Nötig ist:
-   - `A @` löschen
-   - `ALIAS @ → <Ziel aus "railway domain status">` anlegen
-   - `TXT _railway-verify` mit dem Wert von Railway anlegen
-   - `www.mirrorkin.org` bei Railway anmelden und `CNAME www` auf das neue Ziel setzen, oder `www` in der App auf die Hauptdomain umleiten
-4. Danach: Snapshot im Test bestätigen und MK1 als eingefroren betrachten.
-5. Spätere Ideen, nur auf Wunsch: Families-Seiten, ein „persönliches Wesen“ aus dem Namen (wie Cosmic Signature
+3. Vor dem Ende des Testbetriebs den Stand der öffentlichen Sammlung prüfen. Danach: Snapshot im Test bestätigen und MK1 als eingefroren betrachten.
+4. Spätere Ideen, nur auf Wunsch: Families-Seiten, ein „persönliches Wesen“ aus dem Namen (wie Cosmic Signature
    bei der Orbit-Seite), Drucke, OG-Vorschaubilder für geteilte Links (bräuchten serverseitiges PNG-Rendering).

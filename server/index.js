@@ -1,8 +1,10 @@
+import { matches, projection, accession } from '../public/observation.js';
+import { validZoom } from '../public/depth.js';
 import express from 'express';
 import { createHash, randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { q, pool, migrate } from './db.js';
-import { validCoord, GEN } from '../public/mk1.js';
+import { q, pool, migrate, transaction } from './db.js';
+import { validCoord, GEN, tileInfo } from '../public/mk1.js';
 
 const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
 const SALT = process.env.IP_SALT || 'dev';
@@ -60,8 +62,15 @@ async function explorer(req, required) {
   return rows[0] || null;
 }
 
+// The existing text column stores the version and the exact sub-window.
+// All MK1 rows keep their original generator value and tile addresses.
+function generator(path = '') {
+  if (!validZoom(path)) fail(400, 'Invalid zoom path.');
+  return path ? 'MK2:' + path : GEN;
+}
+
 const CREATURE = `
-  SELECT c.id, c.gen, c.x, c.y, c.cx, c.cy, c.r, c.name, c.elo, c.battles, c.wins, c.created_at,
+  SELECT c.id, split_part(c.gen, ':', 1) AS gen, split_part(c.gen, ':', 2) AS zoom, c.x, c.y, c.cx, c.cy, c.r, c.name, c.elo, c.battles, c.wins, c.created_at,
          e.name AS explorer
   FROM creatures c JOIN explorers e ON e.id = c.explorer_id`;
 
@@ -82,19 +91,21 @@ app.get('/api/area', async (req, res) => {
   if (x1 < x0 || y1 < y0 || x1 - x0 > 100 || y1 - y0 > 100) fail(400, 'Area too large.');
   const [tiles, creatures] = await Promise.all([
     q('SELECT x, y FROM tiles WHERE x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4', [x0, x1, y0, y1]),
-    q('SELECT id, x, y, cx, cy, r, name FROM creatures WHERE x BETWEEN $1 AND $2 AND y BETWEEN $3 AND $4 LIMIT 2000', [x0, x1, y0, y1]),
+    q("SELECT c.id, c.x, c.y, c.cx, c.cy, c.r, c.name, c.created_at, e.name AS explorer, split_part(c.gen, ':', 2) AS zoom FROM creatures c JOIN explorers e ON e.id=c.explorer_id WHERE c.x BETWEEN $1 AND $2 AND c.y BETWEEN $3 AND $4 ORDER BY c.id DESC LIMIT 2001", [x0, x1, y0, y1]),
   ]);
-  res.json({ tiles: tiles.rows.map((t) => [t.x, t.y]), creatures: creatures.rows });
+  res.json({ tiles: tiles.rows.map((t) => [t.x, t.y]), creatures: creatures.rows.slice(0, 2000), truncated: creatures.rows.length > 2000 });
 });
 
 app.get('/api/tiles/:x/:y', async (req, res) => {
   const x = coord(req.params.x), y = coord(req.params.y);
+  const gen = generator(req.query.d);
   const [tile, creatures] = await Promise.all([
     q(`SELECT t.first_at, e.name AS first_by FROM tiles t LEFT JOIN explorers e ON e.id = t.first_by
        WHERE t.x = $1 AND t.y = $2`, [x, y]),
     q(`${CREATURE} WHERE c.x = $1 AND c.y = $2 ORDER BY c.id`, [x, y]),
   ]);
-  res.json({ x, y, explored: tile.rows[0] || null, creatures: creatures.rows });
+  res.json({ x, y, explored: tile.rows[0] || null, creatures: creatures.rows.filter(c => (c.zoom ? 'MK2:' + c.zoom : GEN) === gen),
+    nearby: creatures.rows.map(({ id, x, y, cx, cy, r, zoom }) => ({ id, x, y, cx, cy, r, zoom })) });
 });
 
 // Opening a tile explores it. The first named explorer is credited.
@@ -142,20 +153,24 @@ app.post('/api/creatures', async (req, res) => {
   limit('creature:' + me.id, 30, 3_600_000);
   const b = req.body || {};
   const x = coord(b.x), y = coord(b.y);
+  const gen = generator(b.zoom);
   const num = (v, lo, hi) => (typeof v === 'number' && v >= lo && v <= hi ? v : fail(400, 'Invalid circle.'));
   const cx = num(b.cx, 0, 1), cy = num(b.cy, 0, 1), r = num(b.r, 0.02, 0.5);
   const name = cleanText(b.name, 1, 40, 'The name');
 
-  // The same creature found again: a circle close to an existing one on this tile.
-  const { rows: near } = await q(`${CREATURE} WHERE c.x = $1 AND c.y = $2`, [x, y]);
-  const twin = near.find((c) => Math.hypot(c.cx - cx, c.cy - cy) < 0.6 * Math.max(c.r, r) && Math.abs(c.r - r) < 0.6 * Math.max(c.r, r));
-  if (twin) fail(409, `${twin.explorer} already found this one: “${twin.name}”.`, { id: twin.id });
-
-  const { rows } = await q(
-    'INSERT INTO creatures (gen, x, y, cx, cy, r, name, explorer_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',
-    [GEN, x, y, cx, cy, r, name, me.id]);
-  await q('INSERT INTO tiles (x, y, first_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [x, y, me.id]);
-  res.status(201).json({ id: rows[0].id });
+  const id = await transaction(async client => {
+    // Serialize claims on the same tile, including its reflected subwindows.
+    await client.query('INSERT INTO tiles (x, y, first_by) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [x, y, me.id]);
+    await client.query('SELECT 1 FROM tiles WHERE x=$1 AND y=$2 FOR UPDATE', [x, y]);
+    const { rows } = await client.query(CREATURE + ' WHERE c.x=$1 AND c.y=$2 ORDER BY c.id', [x, y]);
+    const twin = rows.find(c => matches(c, { x, y, cx, cy, r, zoom: b.zoom }));
+    if (twin) fail(409, 'Already registered as ' + accession(twin.id), { id: twin.id });
+    const inserted = await client.query(
+      'INSERT INTO creatures (gen, x, y, cx, cy, r, name, explorer_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',
+      [gen, x, y, cx, cy, r, name, me.id]);
+    return inserted.rows[0].id;
+  });
+  res.status(201).json({ id });
 });
 
 app.get('/api/creatures/:id', async (req, res) => {
@@ -222,15 +237,24 @@ app.get('/api/top', async (req, res) => {
 // The whole bestiary as open data (CC BY 4.0).
 app.get('/api/export.json', async (req, res) => {
   const { rows } = await q(`${CREATURE} ORDER BY c.id`);
-  res.json({ license: 'CC BY 4.0', source: 'https://mirrorkin.org', creatures: rows });
+  res.json({ license: 'CC BY 4.0', source: 'https://mirrorkin.org', coordinates: 'Integer tile centres, x right, y down. rootU/V relative to top left. Use zoom and cx/cy/r for exact local positions.',
+    creatures: rows.map(c => ({ ...c, ...projection(c), region: tileInfo(c.x,c.y).realmName })) });
 });
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 
 // ---------- pages ----------
 
+// Explorer keys are origin-specific. Keep browser visits on one hostname.
+app.use((req, res, next) => {
+  if (req.hostname === 'www.mirrorkin.org' && req.originalUrl.startsWith('/')) {
+    return res.redirect(308, 'https://mirrorkin.org' + req.originalUrl);
+  }
+  next();
+});
+
 app.use(express.static(PUBLIC, { index: 'index.html' }));
-app.get(/^\/(t\/-?\d+\/-?\d+|c\/\d+|battle|top|about|you)\/?$/, (req, res) => res.sendFile('index.html', { root: PUBLIC }));
+app.get(/^\/(t\/-?\d+\/-?\d+|c\/\d+|atlas|battle|top|about|you)\/?$/, (req, res) => res.sendFile('index.html', { root: PUBLIC }));
 app.use((req, res) => res.status(404).sendFile('index.html', { root: PUBLIC }));
 
 app.use((err, req, res, next) => {
